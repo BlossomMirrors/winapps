@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls as Controls
 import QtQuick.Dialogs
-import org.blossomos.sangria
+import winapps
 import org.kde.kirigami as Kirigami
 import org.kde.kirigamiaddons.delegates as Delegates
 import org.kde.kirigamiaddons.formcard as FormCard
@@ -16,16 +16,16 @@ FormCard.FormCardPage {
 
     FolderDialog {
         id: prefixRootDialog
-        title: qsTr("Where should new Windows prefixes live?")
+        title: qsTr("WinApps - Where should new Windows prefixes live?")
         currentFolder: "file://" + Library.prefixRoot
-        onAccepted: Library.prefixRoot = selectedFolder.toString().replace("file://", "")
+        onAccepted: Library.prefixRoot = decodeURIComponent(selectedFolder.toString().replace("file://", ""))
     }
 
     FolderDialog {
         id: importPrefixDialog
-        title: qsTr("Pick the Windows prefix to import")
+        title: qsTr("WinApps - Pick the Windows prefix to import")
         currentFolder: "file://" + Library.prefixRoot
-        onAccepted: programPicker.load(selectedFolder)
+        onAccepted: programPicker.load(selectedFolder.toString())
     }
 
     Kirigami.Dialog {

@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls as Controls
 import QtQuick.Dialogs
-import org.blossomos.sangria
+import winapps
 import org.kde.kirigami as Kirigami
 import org.kde.kirigamiaddons.formcard as FormCard
 
@@ -29,10 +29,11 @@ Kirigami.ApplicationWindow {
             window.installing = true
             Library.commitInstaller(nameField.text, rootButton.path,
                 descriptionField.text, categoryBox.currentValue,
-                gameIdField.store, shortcutSwitch.checked)
+                gameIdField.text, gameIdField.store, shortcutSwitch.checked)
         } else {
             Library.commitPortable(nameField.text, descriptionField.text,
-                categoryBox.currentValue, gameIdField.store, shortcutSwitch.checked)
+                categoryBox.currentValue, gameIdField.text, gameIdField.store,
+                shortcutSwitch.checked)
             window.close()
         }
     }
@@ -65,9 +66,9 @@ Kirigami.ApplicationWindow {
 
     FolderDialog {
         id: rootDialog
-        title: qsTr("Where should the Windows prefix live?")
+        title: qsTr("WinApps - Where should the Windows prefix live?")
         currentFolder: "file://" + rootButton.path
-        onAccepted: rootButton.path = selectedFolder.toString().replace("file://", "")
+        onAccepted: rootButton.path = decodeURIComponent(selectedFolder.toString().replace("file://", ""))
     }
 
     onClosing: close => {

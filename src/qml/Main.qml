@@ -1,13 +1,26 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls as Controls
-import org.blossomos.sangria
+import winapps
 import org.kde.kirigami as Kirigami
+import org.kde.ki18n as KI18n
 
 Kirigami.ApplicationWindow {
     id: root
 
-    title: qsTr("Sangria")
+    title: qsTr("WinApps")
+
+    Component.onCompleted: {
+        Qt.application.domain = "blossomos.org"
+        Qt.application.version = "0.1.0"
+    }
+
+    KI18n.KLocalizedQmlContext { id: localized }
+
+    // Kirigami Addons calls these unqualified and qtbridge cannot make KLocalizedQmlContext the root context object
+    function i18nd() { return localized.i18nd(...arguments) }
+    function i18ndc() { return localized.i18ndc(...arguments) }
+    function i18ndp() { return localized.i18ndp(...arguments) }
 
     minimumWidth: Kirigami.Units.gridUnit * 30
     minimumHeight: Kirigami.Units.gridUnit * 24
@@ -97,13 +110,13 @@ Kirigami.ApplicationWindow {
             },
             Kirigami.Action {
                 icon.name: "help-about-symbolic"
-                text: qsTr("About Sangria")
+                text: qsTr("About Arc WinApps")
                 onTriggered: pageStack.pushDialogLayer(aboutPage, {
                     width: root.width
                 }, {
                     width: Kirigami.Units.gridUnit * 33,
                     height: Kirigami.Units.gridUnit * 35,
-                    title: qsTr("About Sangria")
+                    title: qsTr("About Arc WinApps")
                 })
             }
         ]

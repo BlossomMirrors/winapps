@@ -52,7 +52,7 @@ pub(crate) fn sync_theme(entry: &Entry) {
         "{scheme:?} {}",
         std::fs::read_to_string(prefix.join("version")).unwrap_or_default()
     );
-    let stamp_path = prefix.join("sangria-theme.stamp");
+    let stamp_path = prefix.join("winapps-theme.stamp");
     if std::fs::read_to_string(&stamp_path).is_ok_and(|s| s == stamp) {
         return;
     }
@@ -70,7 +70,7 @@ pub(crate) fn launch_target(entry: &Entry) -> String {
 pub(crate) fn env_for(entry: &Entry, overrides: &[(String, String)]) -> Vec<(String, String)> {
     let mut env = vec![
         ("WINEPREFIX".to_string(), entry.prefix.clone()),
-        ("GAMEID".to_string(), entry.gameid.clone()),
+        ("GAMEID".to_string(), entry.gameid_or_default()),
         (
             "STORE".to_string(),
             if entry.store.is_empty() {
@@ -96,11 +96,11 @@ pub(crate) fn env_for(entry: &Entry, overrides: &[(String, String)]) -> Vec<(Str
 
 pub fn launch_headless(id: &str) -> i32 {
     let Some(entry) = load_entries().into_iter().find(|e| e.id == id) else {
-        eprintln!("sangria: no app with id {id}");
+        eprintln!("winapps: no app with id {id}");
         return 1;
     };
     if entry.exe.is_empty() {
-        eprintln!("sangria: {} has no executable set", entry.name);
+        eprintln!("winapps: {} has no executable set", entry.name);
         return 1;
     }
     sync_theme(&entry);
@@ -116,7 +116,7 @@ pub fn launch_headless(id: &str) -> i32 {
     match cmd.status() {
         Ok(status) => status.code().unwrap_or(0),
         Err(e) => {
-            eprintln!("sangria: could not start umu-run: {e}");
+            eprintln!("winapps: could not start umu-run: {e}");
             1
         }
     }

@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use ini::{Ini, ParseOption};
 use std::path::{Path, PathBuf};
 
 use super::msstyles;
@@ -10,31 +10,7 @@ pub(crate) const WHITE: Rgb = (255, 255, 255);
 pub(crate) const BLACK: Rgb = (0, 0, 0);
 
 pub(crate) fn kdeglobals() -> PathBuf {
-    let base = std::env::var("XDG_CONFIG_HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| {
-            PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(".config")
-        });
-    base.join("kdeglobals")
-}
-
-fn parse(text: &str) -> HashMap<String, HashMap<String, String>> {
-    let mut sections: HashMap<String, HashMap<String, String>> = HashMap::new();
-    let mut current = String::new();
-    for line in text.lines() {
-        let line = line.trim();
-        if let Some(name) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
-            current = name.to_string();
-            continue;
-        }
-        if let Some((key, value)) = line.split_once('=') {
-            sections
-                .entry(current.clone())
-                .or_default()
-                .insert(key.trim().to_string(), value.trim().to_string());
-        }
-    }
-    sections
+    dirs::config_dir().unwrap_or_default().join("kdeglobals")
 }
 
 fn rgb(value: &str) -> Option<Rgb> {
@@ -79,8 +55,16 @@ impl Scheme {
 }
 
 pub(crate) fn system_scheme() -> Option<Scheme> {
-    let ini = parse(&std::fs::read_to_string(kdeglobals()).ok()?);
-    let get = |section: &str, key: &str| ini.get(section)?.get(key).and_then(|v| rgb(v));
+    let ini = Ini::load_from_file_opt(
+        kdeglobals(),
+        ParseOption {
+            enabled_quote: false,
+            enabled_escape: false,
+            ..ParseOption::default()
+        },
+    )
+    .ok()?;
+    let get = |section: &str, key: &str| ini.get_from(Some(section), key).and_then(rgb);
 
     let window = get("Colors:Window", "BackgroundNormal")?;
     let window_text = get("Colors:Window", "ForegroundNormal").unwrap_or(WHITE);

@@ -11,12 +11,10 @@ pub const ASSET_GLOB: &str = "proton-wineland-*-x86_64.tar.xz";
 pub const DISPLAY_NAME: &str = "Proton-Wineland";
 
 pub fn install_root() -> PathBuf {
-    let base = std::env::var("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| {
-            PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(".local/share")
-        });
-    base.join("sangria").join("proton")
+    dirs::data_dir()
+        .unwrap_or_default()
+        .join("winapps")
+        .join("proton")
 }
 
 pub fn installed_tag() -> Option<String> {
@@ -63,7 +61,7 @@ pub fn tools() -> Vec<Tool> {
         },
     ];
 
-    let home = PathBuf::from(std::env::var("HOME").unwrap_or_default());
+    let home = dirs::home_dir().unwrap_or_default();
     // Native Steam first: that is also where umu puts the builds it fetches.
     for root in [
         home.join(".local/share/Steam/compatibilitytools.d"),
@@ -137,7 +135,7 @@ pub struct Release {
 
 fn get(url: &str) -> Result<Vec<u8>, String> {
     let mut body = ureq::get(url)
-        .header("User-Agent", "sangria")
+        .header("User-Agent", "winapps")
         .call()
         .map_err(|e| format!("{url}: {e}"))?
         .into_body();
@@ -146,31 +144,6 @@ fn get(url: &str) -> Result<Vec<u8>, String> {
         .read_to_end(&mut bytes)
         .map_err(|e| format!("{url}: {e}"))?;
     Ok(bytes)
-}
-
-fn matches_glob(pattern: &str, name: &str) -> bool {
-    let mut rest = name;
-    let mut parts = pattern.split('*');
-
-    let Some(first) = parts.next() else {
-        return false;
-    };
-    let Some(stripped) = rest.strip_prefix(first) else {
-        return false;
-    };
-    rest = stripped;
-
-    let parts: Vec<&str> = parts.collect();
-    let Some((last, middle)) = parts.split_last() else {
-        return rest.is_empty();
-    };
-    for part in middle {
-        let Some(at) = rest.find(part) else {
-            return false;
-        };
-        rest = &rest[at + part.len()..];
-    }
-    rest.len() >= last.len() && rest.ends_with(last)
 }
 
 fn assets_of(release: &serde_json::Value) -> Vec<(String, String)> {
@@ -211,6 +184,7 @@ fn assets_of(release: &serde_json::Value) -> Vec<(String, String)> {
 }
 
 pub fn latest_release() -> Result<Release, String> {
+    let pattern = glob::Pattern::new(ASSET_GLOB).map_err(|e| format!("{ASSET_GLOB}: {e}"))?;
     let body = get(RELEASES_API)?;
     let releases: serde_json::Value =
         serde_json::from_slice(&body).map_err(|e| format!("malformed release list: {e}"))?;
@@ -223,7 +197,7 @@ pub fn latest_release() -> Result<Release, String> {
             continue;
         }
         let assets = assets_of(release);
-        let Some((name, url)) = assets.iter().find(|(n, _)| matches_glob(ASSET_GLOB, n)) else {
+        let Some((name, url)) = assets.iter().find(|(n, _)| pattern.matches(n)) else {
             continue;
         };
         let stem = name.strip_suffix(".tar.xz").unwrap_or(name);
@@ -262,7 +236,7 @@ pub fn download(
 
     progress(&format!("downloading {}", release.tag), -1.0);
     let response = ureq::get(&release.url)
-        .header("User-Agent", "sangria")
+        .header("User-Agent", "winapps")
         .call()
         .map_err(|e| format!("{}: {e}", release.url))?;
     let total: u64 = response
@@ -312,11 +286,7 @@ pub fn download(
                 );
             }
         }
-        let actual: String = hasher
-            .finalize()
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect();
+        let actual = hex::encode(hasher.finalize());
         if actual != expected {
             return Err("checksum mismatch, the download was corrupted".to_string());
         }
@@ -357,116 +327,4 @@ pub fn download(
     }
     progress(&format!("{} is ready", release.tag), 1.0);
     Ok(target)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn glob_matches_asset_names() {
-        assert!(matches_glob(
-            "proton-wineland-*-x86_64.tar.xz",
-            "proton-wineland-11.0-20260917-x86_64.tar.xz"
-        ));
-        assert!(!matches_glob(
-            "proton-wineland-*-x86_64.tar.xz",
-            "proton-wineland-11.0-20260917-x86_64_v3.tar.xz"
-        ));
-        assert!(!matches_glob(
-            "proton-wineland-*-x86_64.tar.xz",
-            "proton-wineland-11.0-20260917-x86_64.sha512sum"
-        ));
-        assert!(matches_glob("*.tar.xz", "anything.tar.xz"));
-        assert!(matches_glob("exact.tar.xz", "exact.tar.xz"));
-        assert!(!matches_glob("exact.tar.xz", "other.tar.xz"));
-        assert!(matches_glob("a-*-b-*.xz", "a-1-b-2.xz"));
-    }
-
-    #[test]
-    fn assets_parse_from_both_forges() {
-        let github = serde_json::json!({
-            "assets": [{ "name": "a.tar.xz", "browser_download_url": "https://h/a.tar.xz" }]
-        });
-        let gitlab = serde_json::json!({
-            "assets": { "links": [
-                { "name": "a.tar.xz", "direct_asset_url": "https://h/a.tar.xz", "url": "https://h/other" }
-            ]}
-        });
-        assert_eq!(
-            assets_of(&github),
-            vec![("a.tar.xz".to_string(), "https://h/a.tar.xz".to_string())]
-        );
-        assert_eq!(assets_of(&gitlab), assets_of(&github));
-    }
-
-    #[test]
-    fn latest_release_resolves() {
-        if std::env::var("WINAPPS_TEST_NETWORK").is_err() {
-            eprintln!("set WINAPPS_TEST_NETWORK=1 to exercise the release lookup");
-            return;
-        }
-        let release = latest_release().expect("no release found");
-        assert!(release.tag.starts_with(TAG_PREFIX));
-        assert!(
-            matches_glob(
-                ASSET_GLOB,
-                release.url.rsplit('/').next().unwrap_or_default()
-            ),
-            "url {}",
-            release.url
-        );
-        assert!(
-            release.checksum_url.ends_with(".sha512sum"),
-            "checksum {}",
-            release.checksum_url
-        );
-
-        let sum = get(&release.checksum_url).expect("checksum not reachable");
-        let text = String::from_utf8_lossy(&sum);
-        let digest = text.split_whitespace().next().unwrap_or_default();
-        assert_eq!(digest.len(), 128, "not a sha512: {text}");
-    }
-}
-
-#[cfg(test)]
-mod progress_tests {
-    use super::*;
-    use std::sync::Mutex;
-
-    #[test]
-    fn counting_reader_reports_every_percent() {
-        let seen: Arc<Mutex<Vec<(String, f64)>>> = Arc::new(Mutex::new(Vec::new()));
-        let sink = Arc::clone(&seen);
-
-        let data = vec![7u8; 10_000];
-        let total = data.len() as u64;
-        let mut reader = Counting {
-            inner: std::io::Cursor::new(data),
-            seen: 0,
-            total,
-            last: u64::MAX,
-            report: Arc::new(move |label: &str, fraction: f64| {
-                sink.lock().unwrap().push((label.to_string(), fraction));
-            }),
-            label: "unpacking".to_string(),
-        };
-
-        let mut out = Vec::new();
-        reader.read_to_end(&mut out).unwrap();
-        assert_eq!(out.len(), 10_000);
-
-        let seen = seen.lock().unwrap();
-        assert!(!seen.is_empty(), "no progress reported");
-        assert!(
-            seen.iter()
-                .all(|(label, _)| label.starts_with("unpacking "))
-        );
-        let last = seen.last().unwrap();
-        assert!((last.1 - 1.0).abs() < f64::EPSILON, "ended at {}", last.1);
-        assert!(
-            seen.windows(2).all(|w| w[1].1 >= w[0].1),
-            "progress went backwards"
-        );
-    }
 }

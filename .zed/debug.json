@@ -5,7 +5,7 @@
       "command": "cargo",
       "args": ["build"]
     },
-    "program": "$ZED_WORKTREE_ROOT/target/debug/sangria",
+    "program": "$ZED_WORKTREE_ROOT/target/debug/winapps",
     // sourceLanguages is required for CodeLLDB (not GDB) when using Rust
     "sourceLanguages": ["rust"],
     "request": "launch",

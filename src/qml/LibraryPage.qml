@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls as Controls
 import QtQuick.Dialogs
-import org.blossomos.sangria
+import winapps
 import org.kde.kirigami as Kirigami
 import org.kde.kirigamiaddons.formcard as FormCard
 
@@ -75,7 +75,7 @@ Kirigami.ScrollablePage {
 
     FileDialog {
         id: importDialog
-        title: qsTr("Pick a Windows program or installer")
+        title: qsTr("WinApps - Pick a Windows program or installer")
         nameFilters: [
             qsTr("Windows programs and installers (*.exe *.msi)"),
             qsTr("Programs (*.exe)"),

@@ -1,12 +1,10 @@
+use atomic_write_file::AtomicWriteFile;
+use serde::Serialize;
+use std::io::Write;
 use std::path::PathBuf;
 
 pub(crate) fn data_dir() -> PathBuf {
-    let base = std::env::var("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| {
-            PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(".local/share")
-        });
-    base.join("sangria")
+    dirs::data_dir().unwrap_or_default().join("winapps")
 }
 
 pub(crate) fn library_file() -> PathBuf {
@@ -26,16 +24,11 @@ pub(crate) fn scan_dir() -> PathBuf {
 }
 
 pub(crate) fn applications_dir() -> PathBuf {
-    let base = std::env::var("XDG_DATA_HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| {
-            PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(".local/share")
-        });
-    base.join("applications")
+    dirs::data_dir().unwrap_or_default().join("applications")
 }
 
 pub(crate) fn desktop_file(id: &str) -> PathBuf {
-    applications_dir().join(format!("sangria-{id}.desktop"))
+    applications_dir().join(format!("winapps-{id}.desktop"))
 }
 
 pub(crate) fn settings_file() -> PathBuf {
@@ -57,15 +50,6 @@ pub(crate) fn read_setting(key: &str) -> Option<String> {
         .filter(|s| !s.is_empty())
 }
 
-pub(crate) fn save_setting(key: &str, value: &str) {
-    let _ = std::fs::create_dir_all(data_dir());
-    let mut settings = read_settings();
-    settings[key] = serde_json::Value::String(value.to_string());
-    if let Ok(text) = serde_json::to_string_pretty(&settings) {
-        let _ = std::fs::write(settings_file(), text);
-    }
-}
-
 pub(crate) fn read_flag(key: &str, fallback: bool) -> bool {
     read_settings()
         .get(key)
@@ -73,12 +57,21 @@ pub(crate) fn read_flag(key: &str, fallback: bool) -> bool {
         .unwrap_or(fallback)
 }
 
-pub(crate) fn save_flag(key: &str, value: bool) {
-    let _ = std::fs::create_dir_all(data_dir());
+pub(crate) fn save_setting(key: &str, value: impl Into<serde_json::Value>) {
     let mut settings = read_settings();
-    settings[key] = serde_json::Value::Bool(value);
-    if let Ok(text) = serde_json::to_string_pretty(&settings) {
-        let _ = std::fs::write(settings_file(), text);
+    settings[key] = value.into();
+    save_json(settings_file(), &settings);
+}
+
+pub(crate) fn save_json(path: PathBuf, value: &impl Serialize) {
+    let _ = std::fs::create_dir_all(data_dir());
+    let Ok(text) = serde_json::to_vec_pretty(value) else {
+        return;
+    };
+    if let Ok(mut file) = AtomicWriteFile::open(path)
+        && file.write_all(&text).is_ok()
+    {
+        let _ = file.commit();
     }
 }
 

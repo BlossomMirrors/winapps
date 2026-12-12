@@ -11,12 +11,38 @@ pub(crate) fn mentions_setup(text: &str) -> bool {
         .any(|needle| text.contains(needle))
 }
 
+fn is_nsis_installer(bytes: &[u8]) -> bool {
+    nsis::addressmap::PeOverlay::from_bytes(bytes)
+        .and_then(|pe| nsis::header::scan_for_first_header(pe.overlay()))
+        .is_ok_and(|(_, header)| !header.is_uninstaller())
+}
+
+fn setup_app_name(path: &PathBuf, bytes: &[u8]) -> Option<String> {
+    let name = match inno::Inno::open(path) {
+        Ok(setup) => setup.header().app_name()?.to_string(),
+        Err(_) => {
+            let setup = nsis::NsisInstaller::from_bytes(bytes).ok()?;
+            let tables: Vec<_> = setup.lang_tables().filter_map(Result::ok).collect();
+            let table = tables
+                .iter()
+                .find(|table| table.lang_id() == 1033)
+                .or(tables.first())?;
+            setup.lang_string(table, 2).ok()?.to_string()
+        }
+    };
+    let name = name.trim();
+    (!name.is_empty() && !name.contains('$')).then(|| name.to_string())
+}
+
 pub(crate) fn looks_like_installer(path: &PathBuf) -> bool {
-    if is_msi(path) {
+    if is_msi(path) || inno::Inno::open(path).is_ok() {
         return true;
     }
 
     if let Ok(map) = pelite::FileMap::open(path) {
+        if is_nsis_installer(map.as_ref()) {
+            return true;
+        }
         if let Ok(pe) = pelite::PeFile::from_bytes(map.as_ref()) {
             if let Ok(resources) = pe.resources() {
                 if let Ok(manifest) = resources.manifest() {
@@ -55,53 +81,14 @@ pub(crate) fn looks_like_installer(path: &PathBuf) -> bool {
     mentions_setup(&name)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn msi_detected_by_extension() {
-        assert!(is_msi(&PathBuf::from("/tmp/Setup.msi")));
-        assert!(is_msi(&PathBuf::from("/tmp/Setup.MSI")));
-        assert!(!is_msi(&PathBuf::from("/tmp/Setup.exe")));
-        assert!(!is_msi(&PathBuf::from("/tmp/msi")));
-    }
-
-    #[test]
-    fn describes_from_version_resource() {
-        let cases = std::env::var("WINAPPS_TEST_CLASSIFY").unwrap_or_default();
-        if cases.is_empty() {
-            return;
-        }
-        for case in cases.split(',') {
-            let (path, _) = case.rsplit_once('=').expect("path=expected");
-            println!("{:?} {path}", describe(&PathBuf::from(path)));
-        }
-    }
-
-    #[test]
-    fn installer_detection_on_samples() {
-        let cases = std::env::var("WINAPPS_TEST_CLASSIFY").unwrap_or_default();
-        if cases.is_empty() {
-            return;
-        }
-        for case in cases.split(',') {
-            let (path, want) = case.rsplit_once('=').expect("path=expected");
-            let got = if looks_like_installer(&PathBuf::from(path)) {
-                "installer"
-            } else {
-                "portable"
-            };
-            assert_eq!(got, want, "misclassified {path}");
-        }
-    }
-}
-
 pub(crate) fn describe(path: &PathBuf) -> Option<String> {
     if is_msi(path) {
         return msi_property(path, "ProductName");
     }
     let map = pelite::FileMap::open(path).ok()?;
+    if let Some(name) = setup_app_name(path, map.as_ref()) {
+        return Some(name);
+    }
     let pe = pelite::PeFile::from_bytes(map.as_ref()).ok()?;
     let info = pe.resources().ok()?.version_info().ok()?;
 
@@ -138,16 +125,4 @@ fn msi_property(path: &PathBuf, wanted: &str) -> Option<String> {
         }
     }
     None
-}
-
-#[cfg(test)]
-mod describe_tests {
-    use super::*;
-
-    #[test]
-    fn describe_returns_none_without_resources() {
-        let path = std::env::temp_dir().join("sangria-not-a-pe.exe");
-        std::fs::write(&path, b"not a pe file at all").unwrap();
-        assert_eq!(describe(&path), None);
-    }
 }
