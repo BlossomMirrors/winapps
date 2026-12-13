@@ -32,3 +32,4 @@ shell-words = "1.1"
 slug = "0.1"
 walkdir = "3.1"
 notify = { version = "9", default-features = false }
+regashii = "0.5"

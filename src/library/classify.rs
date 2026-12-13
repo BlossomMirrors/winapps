@@ -17,21 +17,48 @@ fn is_nsis_installer(bytes: &[u8]) -> bool {
         .is_ok_and(|(_, header)| !header.is_uninstaller())
 }
 
-fn setup_app_name(path: &PathBuf, bytes: &[u8]) -> Option<String> {
-    let name = match inno::Inno::open(path) {
-        Ok(setup) => setup.header().app_name()?.to_string(),
-        Err(_) => {
-            let setup = nsis::NsisInstaller::from_bytes(bytes).ok()?;
-            let tables: Vec<_> = setup.lang_tables().filter_map(Result::ok).collect();
-            let table = tables
-                .iter()
-                .find(|table| table.lang_id() == 1033)
-                .or(tables.first())?;
-            setup.lang_string(table, 2).ok()?.to_string()
-        }
+fn setup_info(path: &PathBuf, bytes: &[u8]) -> (Option<String>, Option<String>) {
+    let (name, comments) = match inno::Inno::open(path) {
+        Ok(setup) => (
+            setup.header().app_name().map(str::to_string),
+            setup.header().app_comments().map(str::to_string),
+        ),
+        Err(_) => (nsis_app_name(bytes), None),
     };
-    let name = name.trim();
-    (!name.is_empty() && !name.contains('$')).then(|| name.to_string())
+    let clean = |text: Option<String>| {
+        text.map(|text| text.trim().to_string())
+            .filter(|text| !text.is_empty() && !text.contains('$'))
+    };
+    (clean(name), clean(comments))
+}
+
+fn nsis_app_name(bytes: &[u8]) -> Option<String> {
+    let setup = nsis::NsisInstaller::from_bytes(bytes).ok()?;
+    let tables: Vec<_> = setup.lang_tables().filter_map(Result::ok).collect();
+    let table = tables
+        .iter()
+        .find(|table| table.lang_id() == 1033)
+        .or(tables.first())?;
+    Some(setup.lang_string(table, 2).ok()?.to_string())
+}
+
+fn version_strings(bytes: &[u8]) -> Vec<(String, String)> {
+    let mut strings: Vec<(String, String)> = Vec::new();
+    let Some(info) = pelite::PeFile::from_bytes(bytes)
+        .ok()
+        .and_then(|pe| pe.resources().ok()?.version_info().ok())
+    else {
+        return strings;
+    };
+    for lang in info.translation() {
+        info.strings(*lang, |key, value| {
+            let value = value.trim();
+            if !value.is_empty() && !strings.iter().any(|(known, _)| known == key) {
+                strings.push((key.to_string(), value.to_string()));
+            }
+        });
+    }
+    strings
 }
 
 pub(crate) fn looks_like_installer(path: &PathBuf) -> bool {
@@ -43,34 +70,19 @@ pub(crate) fn looks_like_installer(path: &PathBuf) -> bool {
         if is_nsis_installer(map.as_ref()) {
             return true;
         }
-        if let Ok(pe) = pelite::PeFile::from_bytes(map.as_ref()) {
-            if let Ok(resources) = pe.resources() {
-                if let Ok(manifest) = resources.manifest() {
-                    if manifest.contains("requireAdministrator") {
-                        return true;
-                    }
-                }
-                if let Ok(info) = resources.version_info() {
-                    let mut hit = false;
-                    for lang in info.translation() {
-                        info.strings(*lang, |key, value| {
-                            if matches!(
-                                key,
-                                "FileDescription"
-                                    | "OriginalFilename"
-                                    | "InternalName"
-                                    | "ProductName"
-                            ) && mentions_setup(&value.to_lowercase())
-                            {
-                                hit = true;
-                            }
-                        });
-                    }
-                    if hit {
-                        return true;
-                    }
-                }
-            }
+        if let Ok(pe) = pelite::PeFile::from_bytes(map.as_ref())
+            && let Some(manifest) = pe.resources().ok().and_then(|r| r.manifest().ok())
+            && manifest.contains("requireAdministrator")
+        {
+            return true;
+        }
+        if version_strings(map.as_ref()).iter().any(|(key, value)| {
+            matches!(
+                key.as_str(),
+                "FileDescription" | "OriginalFilename" | "InternalName" | "ProductName"
+            ) && mentions_setup(&value.to_lowercase())
+        }) {
+            return true;
         }
     }
 
@@ -81,33 +93,51 @@ pub(crate) fn looks_like_installer(path: &PathBuf) -> bool {
     mentions_setup(&name)
 }
 
-pub(crate) fn describe(path: &PathBuf) -> Option<String> {
+pub(crate) fn describe(path: &PathBuf) -> (Option<String>, Option<String>) {
     if is_msi(path) {
-        return msi_property(path, "ProductName");
+        let name = msi_property(path, "ProductName");
+        let description = msi_property(path, "ARPCOMMENTS")
+            .filter(|text| distinct(text, name.as_deref().unwrap_or_default()));
+        return (name, description);
     }
-    let map = pelite::FileMap::open(path).ok()?;
-    if let Some(name) = setup_app_name(path, map.as_ref()) {
-        return Some(name);
-    }
-    let pe = pelite::PeFile::from_bytes(map.as_ref()).ok()?;
-    let info = pe.resources().ok()?.version_info().ok()?;
+    let Ok(map) = pelite::FileMap::open(path) else {
+        return (None, None);
+    };
+    let (setup_name, setup_comments) = setup_info(path, map.as_ref());
+    let strings = version_strings(map.as_ref());
+    let text = |wanted: &str| {
+        strings
+            .iter()
+            .find(|(key, _)| key == wanted)
+            .map(|(_, value)| value.clone())
+    };
+    let (file_description, product) = (text("FileDescription"), text("ProductName"));
 
-    let mut description = None;
-    let mut product = None;
-    for lang in info.translation() {
-        info.strings(*lang, |key, value| {
-            let value = value.trim().to_string();
-            if value.is_empty() {
-                return;
-            }
-            match key {
-                "FileDescription" if description.is_none() => description = Some(value),
-                "ProductName" if product.is_none() => product = Some(value),
-                _ => {}
-            }
-        });
-    }
-    description.or(product)
+    let name = setup_name.or_else(|| file_description.clone().or(product));
+    let label = name.clone().unwrap_or_default();
+    let description = setup_comments
+        .into_iter()
+        .chain(
+            [text("Comments"), file_description]
+                .into_iter()
+                .flatten()
+                .filter(|text| !mentions_setup(&text.to_lowercase())),
+        )
+        .find(|text| distinct(text, &label));
+    (name, description)
+}
+
+pub(crate) fn description_for(path: &PathBuf, name: &str) -> Option<String> {
+    let (own_name, description) = describe(path);
+    let own_name = own_name.filter(|own| !own.to_lowercase().contains(&name.to_lowercase()));
+    description
+        .into_iter()
+        .chain(own_name)
+        .find(|text| distinct(text, name))
+}
+
+pub(crate) fn distinct(text: &str, name: &str) -> bool {
+    !text.trim().is_empty() && !name.to_lowercase().contains(&text.trim().to_lowercase())
 }
 
 fn msi_property(path: &PathBuf, wanted: &str) -> Option<String> {

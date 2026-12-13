@@ -12,7 +12,7 @@ use super::classify::is_msi;
 use super::entry::{Entry, slugify};
 use super::icon::{extract_icon, shortcut_icon};
 use super::paths::{app_dir, read_flag};
-use super::prefix::{prefix_exes, shortcut_targets, suite_name};
+use super::prefix::{prefix_exes, program_description, shortcut_targets, suite_name};
 use super::runner::{chosen_proton, env_for};
 
 const SETTLE: Duration = Duration::from_secs(6);
@@ -159,6 +159,8 @@ impl Library {
                 entry.description = program.description;
             }
             entry.args = program.args;
+        } else if entry.description.is_empty() {
+            entry.description = program_description(&prefix, &exe, &entry.name);
         }
         entry.exe = exe;
         self.register(entry, shortcut);

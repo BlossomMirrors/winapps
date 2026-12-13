@@ -1,13 +1,16 @@
 use std::path::{Path, PathBuf};
 use walkdir::WalkDir;
 
+use super::classify::{description_for, distinct};
+
 pub(crate) fn find_exes(root: &PathBuf) -> Vec<String> {
     WalkDir::new(root)
         .max_depth(9)
         .into_iter()
         .filter_entry(|e| {
             let name = e.file_name().to_string_lossy().to_lowercase();
-            !(e.file_type().is_dir() && matches!(name.as_str(), "windows" | "winsxs" | "dosdevices"))
+            !(e.file_type().is_dir()
+                && matches!(name.as_str(), "windows" | "winsxs" | "dosdevices"))
         })
         .flatten()
         .filter(|e| {
@@ -31,7 +34,11 @@ pub(crate) fn find_links(root: &PathBuf) -> Vec<PathBuf> {
         .into_iter()
         .flatten()
         .filter(|e| {
-            e.file_type().is_file() && e.file_name().to_string_lossy().to_lowercase().ends_with(".lnk")
+            e.file_type().is_file()
+                && e.file_name()
+                    .to_string_lossy()
+                    .to_lowercase()
+                    .ends_with(".lnk")
         })
         .take(200)
         .map(|e| e.into_path())
@@ -97,8 +104,6 @@ pub(crate) struct ShortcutInfo {
     pub(crate) name: String,
     pub(crate) exe: String,
     pub(crate) args: Vec<String>,
-    /// The .lnk's own NAME_STRING field, shown by Windows as the shortcut's
-    /// tooltip and its "Comment" in Properties. Many installers never set it.
     pub(crate) description: String,
     pub(crate) icon: Option<(PathBuf, i32)>,
 }
@@ -168,7 +173,9 @@ pub(crate) fn shortcut_targets(prefix: &PathBuf) -> Vec<ShortcutInfo> {
             .map(|s| s.to_string_lossy().to_string())
             .unwrap_or_default();
         let data = shell.string_data();
-        let description = lnk_text(data.name_string());
+        let description = Some(lnk_text(data.name_string()))
+            .filter(|text| distinct(text, &name))
+            .unwrap_or_default();
         let args = split_args(&lnk_text(data.command_line_arguments()));
         let icon = windows_to_prefix(prefix, &lnk_text(data.icon_location()))
             .map(|file| (file, *shell.header().icon_index()));
@@ -184,7 +191,84 @@ pub(crate) fn shortcut_targets(prefix: &PathBuf) -> Vec<ShortcutInfo> {
         }
     }
     targets.sort_by_key(|t| t.name.to_lowercase());
+    let mut uninstall = None;
+    for target in targets.iter_mut().filter(|t| t.description.is_empty()) {
+        target.description = find_description(prefix, &target.exe, &target.name, &mut uninstall);
+    }
     targets
+}
+
+pub(crate) fn program_description(prefix: &PathBuf, exe: &str, name: &str) -> String {
+    find_description(prefix, exe, name, &mut None)
+}
+
+fn find_description(
+    prefix: &PathBuf,
+    exe: &str,
+    name: &str,
+    uninstall: &mut Option<Vec<(String, String)>>,
+) -> String {
+    description_for(&PathBuf::from(exe), name)
+        .or_else(|| {
+            let windows = prefix_to_windows(prefix, Path::new(exe))?.to_lowercase();
+            uninstall
+                .get_or_insert_with(|| uninstall_comments(prefix))
+                .iter()
+                .find(|(place, _)| windows == *place || windows.starts_with(&format!("{place}\\")))
+                .map(|(_, comment)| comment.clone())
+                .filter(|comment| distinct(comment, name))
+        })
+        .unwrap_or_default()
+}
+
+fn uninstall_comments(prefix: &PathBuf) -> Vec<(String, String)> {
+    let Some(base) = [prefix.join("pfx"), prefix.clone()]
+        .into_iter()
+        .find(|base| base.join("system.reg").is_file())
+    else {
+        return Vec::new();
+    };
+    let mut found = Vec::new();
+    for file in ["system.reg", "user.reg"] {
+        let Ok(registry) = regashii::Registry::deserialize_file(base.join(file)) else {
+            continue;
+        };
+        for (key_name, key) in registry.keys() {
+            if !key_name
+                .raw()
+                .to_lowercase()
+                .contains("\\currentversion\\uninstall\\")
+            {
+                continue;
+            }
+            let text = |value: &str| match key.get(&value.into()) {
+                Some(regashii::Value::Sz(text) | regashii::Value::ExpandSz(text)) => {
+                    text.trim().to_string()
+                }
+                _ => String::new(),
+            };
+            let comment = text("Comments");
+            if comment.is_empty() {
+                continue;
+            }
+            let location = text("InstallLocation");
+            let icon = text("DisplayIcon");
+            let icon = icon
+                .rsplit_once(',')
+                .filter(|(_, index)| index.trim().parse::<i32>().is_ok())
+                .map_or(icon.as_str(), |(path, _)| path);
+            for place in [location.as_str(), icon] {
+                let place = place
+                    .trim_matches('"')
+                    .trim_end_matches('\\')
+                    .to_lowercase();
+                if place.matches('\\').count() >= 2 {
+                    found.push((place, comment.clone()));
+                }
+            }
+        }
+    }
+    found
 }
 
 pub(crate) fn suite_name(prefix: &PathBuf, programs: &[ShortcutInfo]) -> Option<String> {

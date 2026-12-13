@@ -32,8 +32,10 @@ pub(crate) fn prepare(library: &mut Library, file: String) {
         return;
     }
 
+    let (name, description) = describe(&local);
     let mut staged = Staged {
-        name: describe(&local).unwrap_or_else(|| stem.to_string_lossy().to_string()),
+        name: name.unwrap_or_else(|| stem.to_string_lossy().to_string()),
+        description: description.unwrap_or_default(),
         source: local.to_string_lossy().to_string(),
         kind: if looks_like_installer(&local) {
             "installer"
