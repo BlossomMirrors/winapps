@@ -1,8 +1,9 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::env::var_os;
 use std::ffi::OsStr;
 use std::fs::canonicalize;
-use std::io::{Read, Write, stderr, stdout};
+use std::io::{Read, Result as IoResult, Write, stderr, stdout};
+use std::os::fd::AsFd;
 use std::path::{Path, PathBuf};
 use std::process::{Command, id};
 use std::sync::Arc;
@@ -10,12 +11,21 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{sleep, spawn};
 use std::time::{Duration, Instant};
 
+use netlink_packet_core::{
+    NLM_F_DUMP, NLM_F_REQUEST, NetlinkBuffer, NetlinkHeader, NetlinkMessage, NetlinkPayload,
+};
+use netlink_packet_sock_diag::SockDiagMessage;
+use netlink_packet_sock_diag::constants::{AF_INET, AF_INET6, IPPROTO_TCP};
+use netlink_packet_sock_diag::inet::nlas::Nla;
+use netlink_packet_sock_diag::inet::{ExtensionFlags, InetRequest, SocketId, StateFlags};
+use netlink_sys::protocols::NETLINK_SOCK_DIAG;
+use netlink_sys::{Socket, SocketAddr};
 use nix::errno::Errno;
 use nix::sys::prctl::set_child_subreaper;
 use nix::sys::signal::{Signal, kill};
 use nix::sys::wait::{WaitPidFlag, WaitStatus, waitpid};
 use nix::unistd::Pid;
-use procfs::process::{MMapPath, Process, Stat, all_processes};
+use procfs::process::{FDTarget, MMapPath, Process, Stat, all_processes};
 use signal_hook::consts::{SIGINT, SIGTERM};
 use signal_hook::flag::register;
 
@@ -49,6 +59,8 @@ const LAUNCHERS: [&str; 9] = [
 const RUN_VARIABLE: &str = "WINAPPS_RUN";
 const POLL: Duration = Duration::from_millis(100);
 const KILL_AFTER: Duration = Duration::from_secs(5);
+const REPORT: Duration = Duration::from_secs(1);
+const RATE_SAMPLES: usize = 4;
 
 fn comm(name: &str) -> String {
     name.chars().take(15).collect()
@@ -71,6 +83,7 @@ struct Watcher {
     unmonitored: HashSet<String>,
     members: HashMap<(i32, u64, String), bool>,
     images: HashMap<(i32, u64), PathBuf>,
+    pids: Vec<i32>,
 }
 
 impl Watcher {
@@ -99,6 +112,7 @@ impl Watcher {
             unmonitored,
             members: HashMap::new(),
             images: HashMap::new(),
+            pids: Vec::new(),
         }
     }
 
@@ -144,6 +158,7 @@ impl Watcher {
         }
         self.images.retain(|key, _| running.contains(key));
         self.members = members;
+        self.pids = found.iter().map(|(_, stat)| stat.pid).collect();
         found
     }
 
@@ -221,6 +236,110 @@ impl Watcher {
     }
 }
 
+fn received() -> IoResult<HashMap<u64, u64>> {
+    let mut socket = Socket::new(NETLINK_SOCK_DIAG)?;
+    socket.bind_auto()?;
+    socket.connect(&SocketAddr::new(0, 0))?;
+    let mut received = HashMap::new();
+    for (family, socket_id) in [
+        (AF_INET, SocketId::new_v4()),
+        (AF_INET6, SocketId::new_v6()),
+    ] {
+        let mut header = NetlinkHeader::default();
+        header.flags = NLM_F_REQUEST | NLM_F_DUMP;
+        let mut request = NetlinkMessage::new(
+            header,
+            NetlinkPayload::InnerMessage(SockDiagMessage::InetRequest(InetRequest {
+                family,
+                protocol: IPPROTO_TCP,
+                extensions: ExtensionFlags::INFO,
+                states: StateFlags::all(),
+                socket_id,
+            })),
+        );
+        request.finalize();
+        let mut buffer = vec![0; request.buffer_len()];
+        request.serialize(&mut buffer);
+        socket.send(&buffer, 0)?;
+        'dump: loop {
+            let (data, _) = socket.recv_from_full()?;
+            let mut offset = 0;
+            while let Some(rest) = data.get(offset..)
+                && let Ok(message) = NetlinkBuffer::new_checked(rest)
+            {
+                match NetlinkMessage::<SockDiagMessage>::deserialize(rest).map(|m| m.payload) {
+                    Ok(NetlinkPayload::InnerMessage(SockDiagMessage::InetResponse(response))) => {
+                        for nla in &response.nlas {
+                            if let Nla::TcpInfo(info) = nla {
+                                received.insert(u64::from(response.header.inode), info.bytes_received);
+                            }
+                        }
+                    }
+                    Ok(NetlinkPayload::Done(_) | NetlinkPayload::Error(_)) => break 'dump,
+                    _ => {}
+                }
+                offset += (message.length() as usize).next_multiple_of(4);
+            }
+        }
+    }
+    Ok(received)
+}
+
+#[derive(Default)]
+struct Traffic {
+    sockets: HashMap<u64, u64>,
+    samples: VecDeque<(Instant, u64)>,
+    reported: (u64, u64),
+}
+
+impl Traffic {
+    fn report(&mut self, pids: &[i32]) {
+        if self
+            .samples
+            .back()
+            .is_some_and(|(at, _)| at.elapsed() < REPORT)
+        {
+            return;
+        }
+        let Ok(received) = received() else {
+            return;
+        };
+        let owned: HashSet<u64> = pids
+            .iter()
+            .filter_map(|&pid| Process::new(pid).and_then(|process| process.fd()).ok())
+            .flatten()
+            .flatten()
+            .filter_map(|fd| match fd.target {
+                FDTarget::Socket(inode) => Some(inode),
+                _ => None,
+            })
+            .collect();
+        for (inode, bytes) in received {
+            if owned.contains(&inode) {
+                let seen = self.sockets.entry(inode).or_default();
+                *seen = (*seen).max(bytes);
+            }
+        }
+        let total: u64 = self.sockets.values().sum();
+        let now = Instant::now();
+        self.samples.push_back((now, total));
+        if self.samples.len() > RATE_SAMPLES {
+            self.samples.pop_front();
+        }
+        let (start, first) = self.samples[0];
+        let seconds = now.duration_since(start).as_secs_f64();
+        let rate = if seconds > 0.0 {
+            ((total - first) as f64 / seconds) as u64
+        } else {
+            0
+        };
+        if (total, rate) != self.reported {
+            self.reported = (total, rate);
+            println!("{total} {rate}");
+        }
+    }
+}
+
 fn relay(mut source: impl Read + Send + 'static, mut sink: impl Write + Send + 'static) {
     spawn(move || {
         let mut buffer = [0; 8192];
@@ -238,10 +357,20 @@ fn signal_all(watcher: &mut Watcher, signal: Signal) {
     }
 }
 
-pub(crate) fn run(mut command: Command, include: &[String], exclude: &[String]) -> i32 {
+pub(crate) fn run(
+    mut command: Command,
+    include: &[String],
+    exclude: &[String],
+    report: bool,
+) -> i32 {
     let _ = set_child_subreaper(true);
     let mut watcher = Watcher::new(&command, include, exclude);
     command.env(RUN_VARIABLE, &watcher.token);
+    let mut traffic = None;
+    if report && let Ok(errors) = stderr().as_fd().try_clone_to_owned() {
+        command.stdout(errors);
+        traffic = Some(Traffic::default());
+    }
 
     let stop = Arc::new(AtomicBool::new(false));
     for signal in [SIGTERM, SIGINT] {
@@ -292,6 +421,9 @@ pub(crate) fn run(mut command: Command, include: &[String], exclude: &[String]) 
                 .any(|(_, stat)| stat.state != 'Z'),
             None => watcher.alive(),
         };
+        if let Some(traffic) = &mut traffic {
+            traffic.report(&watcher.pids);
+        }
         let mut childless = false;
         loop {
             match waitpid(None, Some(WaitPidFlag::WNOHANG)) {

@@ -309,6 +309,9 @@ msgstr ""
 msgid "Unpacking %1"
 msgstr ""
 
+msgid "%1 · %2/s"
+msgstr ""
+
 msgid "WinApps - Select script"
 msgstr ""
 

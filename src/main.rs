@@ -58,7 +58,7 @@ fn main() {
         };
         let mut command = Command::new(program);
         command.args(args);
-        exit(monitor::run(command, &cli.include, &cli.exclude));
+        exit(monitor::run(command, &cli.include, &cli.exclude, true));
     }
     if let Some(id) = cli.launch {
         exit(library::launch_headless(&id));

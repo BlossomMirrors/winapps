@@ -65,9 +65,15 @@ Kirigami.ScrollablePage {
                 text: Library.status.length > 0 ? statusText(Library.status) : i18n("Working...")
             }
 
+            Controls.Label {
+                visible: Library.rate > 0
+                text: receivedText()
+            }
+
             Controls.ProgressBar {
-                visible: Library.progress >= 0
+                visible: Library.progress >= 0 || Library.rate > 0
                 Layout.preferredWidth: Kirigami.Units.gridUnit * 10
+                indeterminate: Library.progress < 0
                 from: 0
                 to: 1
                 value: Library.progress

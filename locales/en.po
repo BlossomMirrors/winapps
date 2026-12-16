@@ -310,6 +310,9 @@ msgstr "Preparing the installation folder"
 msgid "Unpacking %1"
 msgstr "Unpacking %1"
 
+msgid "%1 · %2/s"
+msgstr "%1 · %2/s"
+
 msgid "WinApps - Select script"
 msgstr "WinApps - Select script"
 

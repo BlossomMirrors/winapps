@@ -209,7 +209,7 @@ pub fn launch_headless(id: &str) -> i32 {
     if let Some(cwd) = cwd {
         command.current_dir(cwd);
     }
-    let code = monitor::run(command, &[], &[]);
+    let code = monitor::run(command, &[], &[], false);
     if let Some(layout) = layout {
         run_hook(&["setxkbmap".to_string(), layout], true);
     }

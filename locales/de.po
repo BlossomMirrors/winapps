@@ -310,6 +310,9 @@ msgstr "Installationsordner wird vorbereitet"
 msgid "Unpacking %1"
 msgstr "%1 wird entpackt"
 
+msgid "%1 · %2/s"
+msgstr "%1 · %2/s"
+
 msgid "WinApps - Select script"
 msgstr "WinApps - Skript auswählen"
 

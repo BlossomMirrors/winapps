@@ -140,7 +140,28 @@ pub(crate) fn run_monitored(
     }
     let mut child = command.spawn()?;
     pgid.store(child.id() as i32, Ordering::SeqCst);
+    let reports = child.stdout.take().map(|reports| {
+        let thread = Arc::clone(thread);
+        thread::spawn(move || {
+            for line in BufReader::new(reports).lines().map_while(Result::ok) {
+                let mut numbers = line.split_whitespace().filter_map(|n| n.parse::<f64>().ok());
+                if let (Some(received), Some(rate)) = (numbers.next(), numbers.next()) {
+                    thread.invoke_mut(move |library| {
+                        library.set_received(received);
+                        library.set_rate(rate);
+                    });
+                }
+            }
+        })
+    });
     let code = wait_logging(&mut child, thread);
+    if let Some(reports) = reports {
+        let _ = reports.join();
+    }
+    thread.invoke_mut(|library| {
+        library.set_received(0.0);
+        library.set_rate(0.0);
+    });
     pgid.store(0, Ordering::SeqCst);
     Ok(code)
 }

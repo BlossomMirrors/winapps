@@ -57,6 +57,12 @@ Kirigami.ApplicationWindow {
         return ""
     }
 
+    function receivedText() {
+        return i18n("%1 · %2/s",
+            Qt.locale().formattedDataSize(Library.received, 1),
+            Qt.locale().formattedDataSize(Library.rate, 1))
+    }
+
     minimumWidth: Kirigami.Units.gridUnit * 30
     minimumHeight: Kirigami.Units.gridUnit * 24
     width: Kirigami.Units.gridUnit * 44

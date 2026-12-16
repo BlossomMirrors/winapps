@@ -361,12 +361,23 @@ Kirigami.ApplicationWindow {
             }
 
             FormCard.AbstractFormDelegate {
-                visible: Library.progress >= 0
+                visible: Library.progress >= 0 || Library.rate > 0
                 background: null
-                contentItem: Controls.ProgressBar {
-                    from: 0
-                    to: 1
-                    value: Library.progress
+                contentItem: RowLayout {
+                    spacing: Kirigami.Units.largeSpacing
+
+                    Controls.ProgressBar {
+                        Layout.fillWidth: true
+                        indeterminate: Library.progress < 0
+                        from: 0
+                        to: 1
+                        value: Library.progress
+                    }
+
+                    Controls.Label {
+                        visible: Library.rate > 0
+                        text: receivedText()
+                    }
                 }
             }
 

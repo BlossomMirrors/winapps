@@ -65,3 +65,6 @@ indexmap = "2.15.0"
 nix = { version = "0.32.0", default-features = false, features = ["fs", "process", "signal"] }
 clap = { version = "4.6.10", features = ["derive"] }
 signal-hook = "0.4.6"
+netlink-sys = "0.9.0"
+netlink-packet-core = "0.9.0"
+netlink-packet-sock-diag = { version = "0.5.0", features = ["rich_nlas"] }

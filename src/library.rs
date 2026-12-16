@@ -98,6 +98,8 @@ pub struct Library {
     busy: bool,
     preparing: bool,
     progress: f64,
+    received: f64,
+    rate: f64,
     status_before_download: Option<String>,
     proton_build: String,
     umu_log: String,
@@ -141,6 +143,8 @@ impl Default for Library {
             busy: false,
             preparing: false,
             progress: -1.0,
+            received: 0.0,
+            rate: 0.0,
             status_before_download: None,
             proton_build: installed_build(),
             umu_log: String::new(),
@@ -183,6 +187,8 @@ qml_object! {
             "busy" => busy: bool, busy_changed, set_busy;
             "preparing" => preparing: bool, preparing_changed, set_preparing;
             "progress" => progress: f64, progress_changed, set_progress;
+            "received" => received: f64, received_changed, set_received;
+            "rate" => rate: f64, rate_changed, set_rate;
             "protonBuild" => proton_build: String, proton_build_changed, set_proton_build;
             "umuLog" => umu_log: String, umu_log_changed;
             "protonVerb" => proton_verb: String, proton_verb_changed;
