@@ -29,9 +29,10 @@ use procfs::process::{FDTarget, MMapPath, Process, Stat, all_processes};
 use signal_hook::consts::{SIGINT, SIGTERM};
 use signal_hook::flag::register;
 
-const SYSTEM_PROCESSES: [&str; 14] = [
+const SYSTEM_PROCESSES: [&str; 15] = [
     "wineserver",
     "services.exe",
+    "lsass.exe",
     "winedevice.exe",
     "plugplay.exe",
     "explorer.exe",
@@ -73,6 +74,10 @@ fn file_name(path: &str) -> String {
         .to_lowercase()
 }
 
+fn stem(path: &str) -> String {
+    file_name(path).trim_end_matches(".exe").to_string()
+}
+
 struct Watcher {
     token: String,
     since: u64,
@@ -84,6 +89,7 @@ struct Watcher {
     members: HashMap<(i32, u64, String), bool>,
     images: HashMap<(i32, u64), PathBuf>,
     pids: Vec<i32>,
+    started: bool,
 }
 
 impl Watcher {
@@ -92,10 +98,13 @@ impl Watcher {
             .and_then(|process| process.stat())
             .map(|stat| stat.starttime)
             .unwrap_or(0);
-        let included: HashSet<String> = include.iter().map(|name| comm(name)).collect();
+        let included: HashSet<String> = include
+            .iter()
+            .map(|name| comm(&name.to_lowercase()))
+            .collect();
         let unmonitored = exclude
             .iter()
-            .map(|name| comm(name))
+            .map(|name| comm(&name.to_lowercase()))
             .chain(SYSTEM_PROCESSES.iter().map(|name| name.to_string()))
             .filter(|name| !included.contains(name))
             .collect();
@@ -106,13 +115,14 @@ impl Watcher {
             drives: Vec::new(),
             targets: command
                 .get_args()
-                .map(|arg| file_name(&arg.to_string_lossy()))
+                .map(|arg| stem(&arg.to_string_lossy()))
                 .collect(),
             included,
             unmonitored,
             members: HashMap::new(),
             images: HashMap::new(),
             pids: Vec::new(),
+            started: false,
         }
     }
 
@@ -200,17 +210,18 @@ impl Watcher {
     }
 
     fn watched(&mut self, process: &Process, stat: &Stat) -> bool {
-        if stat.state == 'Z' || self.unmonitored.contains(&stat.comm) {
+        let name = stat.comm.to_lowercase();
+        if stat.state == 'Z' || self.unmonitored.contains(&name) {
             return false;
         }
-        if self.included.contains(&stat.comm) {
-            return true;
-        }
         let image = self.image(process, stat);
-        if image
-            .as_ref()
-            .is_some_and(|image| self.targets.contains(&file_name(&image.to_string_lossy())))
+        if self.included.contains(&name)
+            || self.targets.contains(&stem(&name))
+            || image
+                .as_ref()
+                .is_some_and(|image| self.targets.contains(&stem(&image.to_string_lossy())))
         {
+            self.started = true;
             return true;
         }
         let launcher = process.cmdline().is_ok_and(|args| {
@@ -230,9 +241,11 @@ impl Watcher {
                 .filter_map(|drive| canonicalize(drive).ok())
                 .collect();
         }
-        self.processes()
-            .iter()
-            .any(|(process, stat)| self.watched(process, stat))
+        let mut running = false;
+        for (process, stat) in self.processes() {
+            running |= self.watched(&process, &stat);
+        }
+        running
     }
 }
 
@@ -271,7 +284,8 @@ fn received() -> IoResult<HashMap<u64, u64>> {
                     Ok(NetlinkPayload::InnerMessage(SockDiagMessage::InetResponse(response))) => {
                         for nla in &response.nlas {
                             if let Nla::TcpInfo(info) = nla {
-                                received.insert(u64::from(response.header.inode), info.bytes_received);
+                                received
+                                    .insert(u64::from(response.header.inode), info.bytes_received);
                             }
                         }
                     }
@@ -361,13 +375,13 @@ pub(crate) fn run(
     mut command: Command,
     include: &[String],
     exclude: &[String],
-    report: bool,
+    install: bool,
 ) -> i32 {
     let _ = set_child_subreaper(true);
     let mut watcher = Watcher::new(&command, include, exclude);
     command.env(RUN_VARIABLE, &watcher.token);
     let mut traffic = None;
-    if report && let Ok(errors) = stderr().as_fd().try_clone_to_owned() {
+    if install && let Ok(errors) = stderr().as_fd().try_clone_to_owned() {
         command.stdout(errors);
         traffic = Some(Traffic::default());
     }
@@ -397,7 +411,6 @@ pub(crate) fn run(
     };
 
     let mut code = None;
-    let mut started = false;
     let mut stopping: Option<Instant> = None;
     loop {
         if stop.swap(false, Ordering::SeqCst) {
@@ -414,12 +427,13 @@ pub(crate) fn run(
         if stopping.is_some_and(|at| at.elapsed() >= KILL_AFTER) {
             signal_all(&mut watcher, Signal::SIGKILL);
         }
-        let running = match stopping {
-            Some(_) => watcher
+        let finished = match stopping {
+            Some(_) => !watcher
                 .processes()
                 .iter()
                 .any(|(_, stat)| stat.state != 'Z'),
-            None => watcher.alive(),
+            None if install => !watcher.alive() && watcher.started,
+            None => false,
         };
         if let Some(traffic) = &mut traffic {
             traffic.report(&watcher.pids);
@@ -440,8 +454,7 @@ pub(crate) fn run(
                 Err(_) => break,
             }
         }
-        started |= running;
-        if (!running && (started || stopping.is_some())) || (childless && stopping.is_none()) {
+        if finished || (childless && stopping.is_none()) {
             return code.unwrap_or(0);
         }
         sleep(POLL);

@@ -552,15 +552,14 @@ impl Interpreter<'_> {
             Some(target) if !exe.is_empty() && Path::new(&exe).is_relative() => target.join(&exe),
             _ => PathBuf::from(&exe),
         };
-        let message = if !exe.is_empty() && !exe_path.is_file() {
-            format!(
-                "The executable at path {} can't be found, please check the destination folder.\nSome parts of the installation process may have not completed successfully.",
+        if !exe.is_empty() && !exe_path.is_file() {
+            bail!(
+                "The executable at path {} can't be found, the installation did not complete",
                 exe_path.display()
-            )
-        } else {
-            field_text(&self.installer.script, "install_complete_text")
-                .unwrap_or_else(|| "Installation completed!".to_string())
-        };
+            );
+        }
+        let message = field_text(&self.installer.script, "install_complete_text")
+            .unwrap_or_else(|| "Installation completed!".to_string());
         let prefix = match program.get("prefix").map(text) {
             Some(prefix) if !prefix.is_empty() => self.absolute(&prefix),
             _ => self.prefix(),

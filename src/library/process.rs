@@ -144,7 +144,9 @@ pub(crate) fn run_monitored(
         let thread = Arc::clone(thread);
         thread::spawn(move || {
             for line in BufReader::new(reports).lines().map_while(Result::ok) {
-                let mut numbers = line.split_whitespace().filter_map(|n| n.parse::<f64>().ok());
+                let mut numbers = line
+                    .split_whitespace()
+                    .filter_map(|n| n.parse::<f64>().ok());
                 if let (Some(received), Some(rate)) = (numbers.next(), numbers.next()) {
                     thread.invoke_mut(move |library| {
                         library.set_received(received);

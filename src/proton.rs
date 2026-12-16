@@ -19,7 +19,7 @@ use tempfile::Builder;
 use xz2::read::XzDecoder;
 
 use crate::download::{AGENT, Download, Observer, fetch, partial_path};
-use crate::library::paths::host_data_home;
+use crate::library::paths::{data_dir, host_data_home};
 use crate::recipe::{Env, Status};
 
 //FIXME change it to own wine fork
@@ -33,7 +33,7 @@ pub const GE_RELEASES_API: &str =
 const RUNTIME_HOST: &str = "https://repo.steampowered.com";
 
 pub fn install_root() -> PathBuf {
-    host_data_home().join("winapps").join("proton")
+    data_dir().join("proton")
 }
 
 pub fn compat_root() -> PathBuf {

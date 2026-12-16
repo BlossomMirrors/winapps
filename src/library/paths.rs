@@ -26,7 +26,7 @@ pub(crate) fn host_config_home() -> PathBuf {
 }
 
 pub(crate) fn data_dir() -> PathBuf {
-    host_data_home().join("winapps")
+    user_data_dir().unwrap_or_default().join("winapps")
 }
 
 pub(crate) fn library_file() -> PathBuf {

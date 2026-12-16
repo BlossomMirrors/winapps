@@ -14,7 +14,7 @@ use super::Library;
 use super::entry::{Entry, Staged, unique_id};
 use super::icon::extract_icon;
 use super::paths::app_dir;
-use super::prefix::program_description;
+use super::prefix::{program_description, shortcut_targets};
 use super::process::{command_line, run_monitored};
 use super::runner::{default_proton, env_for};
 use crate::proton::{download, install_root, latest_release};
@@ -299,7 +299,7 @@ impl Library {
             .filter_map(|config| config.as_object().cloned())
             .collect();
         let prefix = installed.prefix.to_string_lossy().to_string();
-        let main = Entry {
+        let mut main = Entry {
             exe: resolve(text_of(program, "exe")),
             args: split_arguments(&text_of(program, "args")),
             working_dir: resolve(text_of(program, "working_dir")),
@@ -318,6 +318,14 @@ impl Library {
             runner: installed.runner.clone(),
             ..template
         };
+        if !launch_configs.is_empty()
+            && let Some(shortcut) = shortcut_targets(Path::new(&prefix))
+                .into_iter()
+                .find(|shortcut| main.launches(shortcut))
+        {
+            main.id = String::new();
+            main.name = shortcut.name;
+        }
         let mut entries = vec![main.clone()];
         for (index, config) in launch_configs.iter().enumerate() {
             let name = Some(text_of(config, "name"))
@@ -333,18 +341,23 @@ impl Library {
             });
         }
         for mut entry in entries {
+            let exe = PathBuf::from(&entry.exe);
+            if !exe.is_file() {
+                self.append_log(&format!(
+                    "{} was not installed, {} is missing",
+                    entry.name, entry.exe
+                ));
+                continue;
+            }
             if entry.id.is_empty() {
                 entry.id = unique_id(&entry.name, &self.entries);
             }
-            let exe = PathBuf::from(&entry.exe);
-            if exe.is_file() {
-                if let Some(icon) = extract_icon(&exe, &app_dir(&entry.id)) {
-                    entry.icon = icon;
-                }
-                if entry.description.is_empty() {
-                    entry.description =
-                        program_description(Path::new(&prefix), &entry.exe, &entry.name);
-                }
+            if let Some(icon) = extract_icon(&exe, &app_dir(&entry.id)) {
+                entry.icon = icon;
+            }
+            if entry.description.is_empty() {
+                entry.description =
+                    program_description(Path::new(&prefix), &entry.exe, &entry.name);
             }
             self.append_log(&format!("added {} from {}", entry.name, installer.name));
             self.register(entry, shortcut);
