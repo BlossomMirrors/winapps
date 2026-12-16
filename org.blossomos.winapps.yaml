@@ -3,9 +3,14 @@ runtime: org.kde.Platform
 runtime-version: '6.11'
 sdk: org.kde.Sdk
 command: winapps
+separate-locales: false
+x-compat-version: &compat-version '25.08'
+x-gl-version: &gl-version '1.4'
+x-gl-versions: &gl-versions 25.08;25.08-extra;1.4
+x-gl-merge-dirs: &gl-merge-dirs vulkan/icd.d;glvnd/egl_vendor.d;egl/egl_external_platform.d;OpenCL/vendors;lib/dri;lib/d3d;lib/gbm;vulkan/explicit_layer.d;vulkan/implicit_layer.d
 
 sdk-extensions:
-  - org.freedesktop.Sdk.Extension.rust-stable//25.08
+  - org.freedesktop.Sdk.Extension.rust-stable
 
 build-options:
   append-path: /usr/lib/sdk/rust-stable/bin
@@ -20,25 +25,74 @@ finish-args:
   - --socket=wayland
   - --socket=fallback-x11
   - --socket=pulseaudio
-  - --device=dri
-
-  - --talk-name=org.freedesktop.Flatpak
+  - --device=all
+  - --allow=multiarch
+  - --allow=devel
+  - --allow=per-app-dev-shm
 
   - --filesystem=home
   - --filesystem=/media
   - --filesystem=/run/media
+  - --filesystem=xdg-data/umu:create
+  - --filesystem=~/.var/app/com.valvesoftware.Steam:ro
+  - --env=XDG_DATA_DIRS=/app/share:/usr/lib/extensions/vulkan/share:/usr/share:/usr/share/runtime/share:/run/host/user-share:/run/host/share:/usr/lib/pressure-vessel/overrides/share
 
   - --talk-name=org.freedesktop.Notifications
+  - --talk-name=org.kde.StatusNotifierWatcher
+
+add-extensions:
+  org.freedesktop.Platform.Compat.i386:
+    directory: lib/i386-linux-gnu
+    version: *compat-version
+
+  org.freedesktop.Platform.GL32:
+    directory: lib/i386-linux-gnu/GL
+    version: *gl-version
+    versions: *gl-versions
+    subdirectories: true
+    no-autodownload: true
+    autodelete: false
+    add-ld-path: lib
+    merge-dirs: *gl-merge-dirs
+    download-if: active-gl-driver
+    enable-if: active-gl-driver
+    autoprune-unless: active-gl-driver
 
 modules:
+  - name: bundle-setup
+    buildsystem: simple
+    build-commands:
+      - mkdir -p /app/lib/i386-linux-gnu /app/lib/i386-linux-gnu/GL
+      - install -Dm644 ld.so.conf /app/etc/ld.so.conf
+    sources:
+      - type: inline
+        dest-filename: ld.so.conf
+        contents: |
+          /app/lib/i386-linux-gnu
+
+  - name: umu-launcher
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 umu-run /app/bin/umu-run
+    sources:
+      - type: archive
+        url: https://github.com/Open-Wine-Components/umu-launcher/releases/download/1.4.4/umu-launcher-1.4.4-zipapp.tar
+        sha256: eb590691841f7fad3fc3ad8fd5db4ccb87849fe7948e62b28ece7a4ee48cc851
+
   - name: winapps
     buildsystem: simple
     build-commands:
       - cargo build --release
       - install -Dm755 target/release/winapps /app/bin/winapps
+      - for po in locales/*.po; do dir=/app/share/locale/$(basename $po .po)/LC_MESSAGES; install -d $dir && msgfmt -o $dir/winapps.mo $po; done
       - install -Dm644 org.blossomos.winapps.desktop /app/share/applications/org.blossomos.winapps.desktop
       - install -Dm644 org.blossomos.winapps.metainfo.xml /app/share/metainfo/org.blossomos.winapps.metainfo.xml
       - install -Dm644 org.blossomos.winapps.svg /app/share/icons/hicolor/scalable/apps/org.blossomos.winapps.svg
     sources:
       - type: dir
         path: .
+        skip:
+          - target
+          - work
+          - release
+          - .flatpak-builder

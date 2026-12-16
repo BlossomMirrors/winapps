@@ -1,3 +1,6 @@
+use serde_json::{from_str, json};
+use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 
 use url::Url;
@@ -9,21 +12,27 @@ use super::entry::{Entry, Staged, save_entries, unique_id, write_desktop_entry};
 use super::icon::{extract_icon, shortcut_icon};
 use super::paths::{app_dir, desktop_file, scan_dir, staging_dir};
 use super::prefix::{ShortcutInfo, looks_like_a_prefix, shortcut_targets, suite_name};
+use super::recipes;
+use crate::recipe::looks_like_script;
 
 pub(crate) fn prepare(library: &mut Library, file: String) {
     let Some(source) = local_path(&file) else {
         library.append_log(&format!("not a local file: {file}"));
         return;
     };
+    if looks_like_script(&source) {
+        recipes::stage(library, &source);
+        return;
+    }
     let (Some(file_name), Some(stem)) = (source.file_name(), source.file_stem()) else {
         library.append_log(&format!("not a file: {}", source.display()));
         return;
     };
 
     let staging = staging_dir();
-    let _ = std::fs::remove_dir_all(&staging);
+    let _ = fs::remove_dir_all(&staging);
     let local = staging.join(file_name);
-    if let Err(e) = std::fs::create_dir_all(&staging).and_then(|_| std::fs::copy(&source, &local)) {
+    if let Err(e) = fs::create_dir_all(&staging).and_then(|_| fs::copy(&source, &local)) {
         library.append_log(&format!(
             "could not copy {} to {}: {e}",
             source.display(),
@@ -48,7 +57,7 @@ pub(crate) fn prepare(library: &mut Library, file: String) {
     };
     if let Some(hit) = database::lookup(&staged.name) {
         staged.store = hit.store;
-        staged.gameid = hit.gameid;
+        staged.umu_id = hit.umu_id;
     }
     library.set_staged(Some(staged));
 }
@@ -58,7 +67,7 @@ pub(crate) fn commit_portable(
     name: String,
     description: String,
     categories: String,
-    gameid: String,
+    umu_id: String,
     store: String,
     shortcut: bool,
 ) {
@@ -67,7 +76,7 @@ pub(crate) fn commit_portable(
         name,
         description,
         categories,
-        gameid,
+        umu_id,
         store,
         ..Default::default()
     };
@@ -88,7 +97,7 @@ pub(crate) fn commit_installer(
     root: String,
     description: String,
     categories: String,
-    gameid: String,
+    umu_id: String,
     store: String,
     shortcut: bool,
 ) {
@@ -101,7 +110,7 @@ pub(crate) fn commit_installer(
         name,
         description,
         categories,
-        gameid,
+        umu_id,
         store,
         ..Default::default()
     };
@@ -114,7 +123,8 @@ pub(crate) fn commit_installer(
 }
 
 pub(crate) fn discard_staged(library: &mut Library) {
-    let _ = std::fs::remove_dir_all(staging_dir());
+    library.installers.clear();
+    let _ = fs::remove_dir_all(staging_dir());
     library.set_staged(None);
 }
 
@@ -126,7 +136,7 @@ pub(crate) fn import_prefix(
     shortcut: bool,
 ) {
     let prefix = PathBuf::from(prefix);
-    let picked: Vec<Entry> = serde_json::from_str(&picked).unwrap_or_default();
+    let picked: Vec<Entry> = from_str(&picked).unwrap_or_default();
     let programs = shortcut_targets(&prefix)
         .into_iter()
         .filter(|program| picked.iter().any(|e| e.launches(program)))
@@ -165,7 +175,7 @@ pub(crate) fn scan_prefix(library: &Library, folder: String) -> String {
         .unwrap_or_default();
 
     let scan = scan_dir();
-    let _ = std::fs::remove_dir_all(&scan);
+    let _ = fs::remove_dir_all(&scan);
     let mut known = 0;
     let mut apps = Vec::new();
     for (index, program) in programs.into_iter().enumerate() {
@@ -183,7 +193,7 @@ pub(crate) fn scan_prefix(library: &Library, folder: String) -> String {
             ..Default::default()
         });
     }
-    serde_json::json!({
+    json!({
         "prefix": prefix_text,
         "group": group,
         "apps": apps,
@@ -193,7 +203,7 @@ pub(crate) fn scan_prefix(library: &Library, folder: String) -> String {
 }
 
 pub(crate) fn discard_scan(_library: &Library) {
-    let _ = std::fs::remove_dir_all(scan_dir());
+    let _ = fs::remove_dir_all(scan_dir());
 }
 
 impl Library {
@@ -202,8 +212,7 @@ impl Library {
         let id = unique_id(&details.name, &self.entries);
         let dir = app_dir(&id);
         let prefix = PathBuf::from(prefix_root).join(&id);
-        if let Err(e) = std::fs::create_dir_all(&dir).and_then(|_| std::fs::create_dir_all(&prefix))
-        {
+        if let Err(e) = fs::create_dir_all(&dir).and_then(|_| fs::create_dir_all(&prefix)) {
             self.append_log(&format!("could not create {}: {e}", prefix.display()));
             return None;
         }
@@ -256,7 +265,12 @@ impl Library {
         self.sync_entries();
     }
 
-    pub(crate) fn add_programs(&mut self, template: &Entry, programs: Vec<ShortcutInfo>, shortcut: bool) {
+    pub(crate) fn add_programs(
+        &mut self,
+        template: &Entry,
+        programs: Vec<ShortcutInfo>,
+        shortcut: bool,
+    ) {
         for program in programs {
             if self.entries.iter().any(|e| e.launches(&program)) {
                 continue;
@@ -283,6 +297,6 @@ fn local_path(url: &str) -> Option<PathBuf> {
     Url::parse(url).ok()?.to_file_path().ok()
 }
 
-fn move_file(from: &Path, to: &Path) -> std::io::Result<()> {
-    std::fs::rename(from, to).or_else(|_| std::fs::copy(from, to).map(|_| ()))
+fn move_file(from: &Path, to: &Path) -> io::Result<()> {
+    fs::rename(from, to).or_else(|_| fs::copy(from, to).map(|_| ()))
 }

@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls as Controls
+import QtQuick.Dialogs
 import winapps
 import org.kde.kirigami as Kirigami
 import org.kde.ki18n as KI18n
@@ -8,19 +9,53 @@ import org.kde.ki18n as KI18n
 Kirigami.ApplicationWindow {
     id: root
 
-    title: qsTr("WinApps")
+    title: i18n("WinApps")
 
     Component.onCompleted: {
         Qt.application.domain = "blossomos.org"
         Qt.application.version = "0.1.0"
+        if (Library.startupFile.length > 0) {
+            openFile(Library.startupFile)
+        }
     }
 
-    KI18n.KLocalizedQmlContext { id: localized }
+    function openFile(file) {
+        Library.prepare(file)
+        if (Library.stagedJson !== "null") {
+            importWindowComponent.createObject(root).open()
+        }
+    }
 
-    // Kirigami Addons calls these unqualified and qtbridge cannot make KLocalizedQmlContext the root context object
+    KI18n.KLocalizedQmlContext {
+        id: localized
+        translationDomain: "winapps"
+    }
+
+    // Kirigami Addons and our pages call these unqualified and qtbridge cannot make KLocalizedQmlContext the root context object
+    function i18n() { return localized.i18n(...arguments) }
+    function i18np() { return localized.i18np(...arguments) }
     function i18nd() { return localized.i18nd(...arguments) }
     function i18ndc() { return localized.i18ndc(...arguments) }
     function i18ndp() { return localized.i18ndp(...arguments) }
+
+    function statusText(json) {
+        const status = JSON.parse(json)
+        switch (status.kind) {
+        case "checking": return i18n("Checking %1...", status.name)
+        case "installing": return i18n("Installing %1...", status.name)
+        case "winetricks": return i18n("Windows components for %1...", status.name)
+        case "downloading": return i18n("Downloading %1", status.name)
+        case "downloadingPercent": return i18n("downloading %1%", status.percent)
+        case "fetchingChecksum": return i18n("preparing the download")
+        case "verifying": return i18n("checking the download")
+        case "unpackingPercent": return i18n("unpacking %1%", status.percent)
+        case "ready": return i18n("%1 is ready", status.name)
+        case "creatingPrefix": return i18n("Preparing the installation folder")
+        case "extracting": return i18n("Unpacking %1", status.name)
+        case "script": return status.text
+        }
+        return ""
+    }
 
     minimumWidth: Kirigami.Units.gridUnit * 30
     minimumHeight: Kirigami.Units.gridUnit * 24
@@ -32,6 +67,16 @@ Kirigami.ApplicationWindow {
     Component { id: settingsPage; SettingsPage { } }
 
     Component { id: importWindowComponent; ImportWindow { } }
+
+    FileDialog {
+        id: scriptDialog
+        title: i18n("WinApps - Select script")
+        nameFilters: [
+            i18n("Script file (*.yml *.yaml *.json)"),
+            i18n("All files (*)")
+        ]
+        onAccepted: root.openFile(selectedFile.toString())
+    }
 
     Controls.Popup {
         id: updateScreen
@@ -58,7 +103,7 @@ Kirigami.ApplicationWindow {
             Kirigami.Heading {
                 Layout.alignment: Qt.AlignHCenter
                 level: 3
-                text: qsTr("Updating the compatibility layer")
+                text: i18n("Updating the compatibility tool")
             }
 
             Controls.Label {
@@ -67,8 +112,8 @@ Kirigami.ApplicationWindow {
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
                 text: Library.status.length > 0
-                    ? Library.status
-                    : qsTr("Checking for a newer build…")
+                    ? statusText(Library.status)
+                    : i18n("Checking for updates...")
             }
 
             Controls.Label {
@@ -78,7 +123,7 @@ Kirigami.ApplicationWindow {
                 wrapMode: Text.WordWrap
                 color: Kirigami.Theme.disabledTextColor
                 font: Kirigami.Theme.smallFont
-                text: qsTr("The app starts as soon as this is done.")
+                text: i18n("The app starts as soon as this is done.")
             }
         }
     }
@@ -91,32 +136,39 @@ Kirigami.ApplicationWindow {
         isMenu: true
         actions: [
             Kirigami.Action {
+                icon.name: "run-install-symbolic"
+                text: i18n("Install from a script file")
+                tooltip: i18n("Installs a program with a script file from this computer")
+                enabled: !Library.busy
+                onTriggered: scriptDialog.open()
+            },
+            Kirigami.Action {
                 icon.name: "settings-configure"
-                text: qsTr("Settings")
+                text: i18n("Settings")
                 onTriggered: pageStack.pushDialogLayer(settingsPage, {}, {
                     width: Kirigami.Units.gridUnit * 34,
                     height: Kirigami.Units.gridUnit * 24,
-                    title: qsTr("Settings")
+                    title: i18n("Settings")
                 })
             },
             Kirigami.Action {
                 icon.name: "tools-report-bug-symbolic"
-                text: qsTr("Debugging")
+                text: i18n("Debugging")
                 onTriggered: pageStack.pushDialogLayer(debugPage, {}, {
                     width: Kirigami.Units.gridUnit * 36,
                     height: Kirigami.Units.gridUnit * 38,
-                    title: qsTr("Debugging")
+                    title: i18n("Debugging")
                 })
             },
             Kirigami.Action {
                 icon.name: "help-about-symbolic"
-                text: qsTr("About Arc WinApps")
+                text: i18n("About Arc WinApps")
                 onTriggered: pageStack.pushDialogLayer(aboutPage, {
                     width: root.width
                 }, {
                     width: Kirigami.Units.gridUnit * 33,
                     height: Kirigami.Units.gridUnit * 35,
-                    title: qsTr("About Arc WinApps")
+                    title: i18n("About Arc WinApps")
                 })
             }
         ]

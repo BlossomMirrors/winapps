@@ -1,9 +1,13 @@
+use lnk::ShellLink;
+use lnk::encoding::WINDOWS_1252;
+use regashii::{Registry, Value};
+use std::fs;
 use std::path::{Path, PathBuf};
 use walkdir::WalkDir;
 
 use super::classify::{description_for, distinct};
 
-pub(crate) fn find_exes(root: &PathBuf) -> Vec<String> {
+pub(crate) fn find_exes(root: &Path) -> Vec<String> {
     WalkDir::new(root)
         .max_depth(9)
         .into_iter()
@@ -22,13 +26,13 @@ pub(crate) fn find_exes(root: &PathBuf) -> Vec<String> {
         .collect()
 }
 
-pub(crate) fn looks_like_a_prefix(path: &PathBuf) -> bool {
+pub(crate) fn looks_like_a_prefix(path: &Path) -> bool {
     path.is_dir()
         && path.components().count() > 3
         && (path.join("drive_c").is_dir() || path.join("pfx").exists())
 }
 
-pub(crate) fn find_links(root: &PathBuf) -> Vec<PathBuf> {
+pub(crate) fn find_links(root: &Path) -> Vec<PathBuf> {
     WalkDir::new(root)
         .max_depth(7)
         .into_iter()
@@ -45,7 +49,7 @@ pub(crate) fn find_links(root: &PathBuf) -> Vec<PathBuf> {
         .collect()
 }
 
-pub(crate) fn windows_to_prefix(prefix: &PathBuf, windows: &str) -> Option<PathBuf> {
+pub(crate) fn windows_to_prefix(prefix: &Path, windows: &str) -> Option<PathBuf> {
     let path = windows.replace('\\', "/");
     let (drive, rest) = path.split_once(":/")?;
     if !drive.eq_ignore_ascii_case("c") {
@@ -74,7 +78,7 @@ fn find_ignoring_case(base: &Path, rest: &str) -> Option<PathBuf> {
             continue;
         }
         let wanted = part.to_lowercase();
-        path = std::fs::read_dir(&path)
+        path = fs::read_dir(&path)
             .ok()?
             .flatten()
             .find(|e| e.file_name().to_string_lossy().to_lowercase() == wanted)?
@@ -108,14 +112,11 @@ pub(crate) struct ShortcutInfo {
     pub(crate) icon: Option<(PathBuf, i32)>,
 }
 
-fn lnk_text(text: &Option<String>) -> String {
-    text.as_deref()
-        .unwrap_or("")
-        .trim_matches(['\0', ' '])
-        .to_string()
+fn lnk_text(text: Option<&str>) -> String {
+    text.unwrap_or("").trim_matches(['\0', ' ']).to_string()
 }
 
-pub(crate) fn shortcut_targets(prefix: &PathBuf) -> Vec<ShortcutInfo> {
+pub(crate) fn shortcut_targets(prefix: &Path) -> Vec<ShortcutInfo> {
     let mut links = Vec::new();
     let mut seen: Vec<PathBuf> = Vec::new();
     for root in [prefix.join("drive_c"), prefix.join("pfx").join("drive_c")] {
@@ -128,7 +129,7 @@ pub(crate) fn shortcut_targets(prefix: &PathBuf) -> Vec<ShortcutInfo> {
         seen.push(base.clone());
 
         let mut dirs = vec![base.join("ProgramData/Microsoft/Windows/Start Menu/Programs")];
-        for user in std::fs::read_dir(base.join("users"))
+        for user in fs::read_dir(base.join("users"))
             .into_iter()
             .flatten()
             .flatten()
@@ -143,7 +144,7 @@ pub(crate) fn shortcut_targets(prefix: &PathBuf) -> Vec<ShortcutInfo> {
             dirs.push(user.path().join("Desktop"));
         }
         for dir in dirs {
-            if std::fs::symlink_metadata(&dir).is_ok_and(|m| m.is_dir()) {
+            if fs::symlink_metadata(&dir).is_ok_and(|m| m.is_dir()) {
                 links.extend(find_links(&dir));
             }
         }
@@ -151,7 +152,7 @@ pub(crate) fn shortcut_targets(prefix: &PathBuf) -> Vec<ShortcutInfo> {
 
     let mut targets: Vec<ShortcutInfo> = Vec::new();
     for link in links {
-        let Ok(shell) = lnk::ShellLink::open(&link, lnk::encoding::WINDOWS_1252) else {
+        let Ok(shell) = ShellLink::open(&link, WINDOWS_1252) else {
             continue;
         };
         let Some(target) = shell.link_target() else {
@@ -173,11 +174,11 @@ pub(crate) fn shortcut_targets(prefix: &PathBuf) -> Vec<ShortcutInfo> {
             .map(|s| s.to_string_lossy().to_string())
             .unwrap_or_default();
         let data = shell.string_data();
-        let description = Some(lnk_text(data.name_string()))
+        let description = Some(lnk_text(data.name_string().as_deref()))
             .filter(|text| distinct(text, &name))
             .unwrap_or_default();
-        let args = split_args(&lnk_text(data.command_line_arguments()));
-        let icon = windows_to_prefix(prefix, &lnk_text(data.icon_location()))
+        let args = split_args(&lnk_text(data.command_line_arguments().as_deref()));
+        let icon = windows_to_prefix(prefix, &lnk_text(data.icon_location().as_deref()))
             .map(|file| (file, *shell.header().icon_index()));
         let exe = resolved.to_string_lossy().to_string();
         if !targets.iter().any(|t| t.exe == exe && t.args == args) {
@@ -198,17 +199,17 @@ pub(crate) fn shortcut_targets(prefix: &PathBuf) -> Vec<ShortcutInfo> {
     targets
 }
 
-pub(crate) fn program_description(prefix: &PathBuf, exe: &str, name: &str) -> String {
+pub(crate) fn program_description(prefix: &Path, exe: &str, name: &str) -> String {
     find_description(prefix, exe, name, &mut None)
 }
 
 fn find_description(
-    prefix: &PathBuf,
+    prefix: &Path,
     exe: &str,
     name: &str,
     uninstall: &mut Option<Vec<(String, String)>>,
 ) -> String {
-    description_for(&PathBuf::from(exe), name)
+    description_for(Path::new(exe), name)
         .or_else(|| {
             let windows = prefix_to_windows(prefix, Path::new(exe))?.to_lowercase();
             uninstall
@@ -221,8 +222,8 @@ fn find_description(
         .unwrap_or_default()
 }
 
-fn uninstall_comments(prefix: &PathBuf) -> Vec<(String, String)> {
-    let Some(base) = [prefix.join("pfx"), prefix.clone()]
+fn uninstall_comments(prefix: &Path) -> Vec<(String, String)> {
+    let Some(base) = [prefix.join("pfx"), prefix.to_path_buf()]
         .into_iter()
         .find(|base| base.join("system.reg").is_file())
     else {
@@ -230,7 +231,7 @@ fn uninstall_comments(prefix: &PathBuf) -> Vec<(String, String)> {
     };
     let mut found = Vec::new();
     for file in ["system.reg", "user.reg"] {
-        let Ok(registry) = regashii::Registry::deserialize_file(base.join(file)) else {
+        let Ok(registry) = Registry::deserialize_file(base.join(file)) else {
             continue;
         };
         for (key_name, key) in registry.keys() {
@@ -242,9 +243,7 @@ fn uninstall_comments(prefix: &PathBuf) -> Vec<(String, String)> {
                 continue;
             }
             let text = |value: &str| match key.get(&value.into()) {
-                Some(regashii::Value::Sz(text) | regashii::Value::ExpandSz(text)) => {
-                    text.trim().to_string()
-                }
+                Some(Value::Sz(text) | Value::ExpandSz(text)) => text.trim().to_string(),
                 _ => String::new(),
             };
             let comment = text("Comments");
@@ -271,7 +270,7 @@ fn uninstall_comments(prefix: &PathBuf) -> Vec<(String, String)> {
     found
 }
 
-pub(crate) fn suite_name(prefix: &PathBuf, programs: &[ShortcutInfo]) -> Option<String> {
+pub(crate) fn suite_name(prefix: &Path, programs: &[ShortcutInfo]) -> Option<String> {
     let mut counts: Vec<(String, usize)> = Vec::new();
     for program in programs {
         let Ok(inside) = Path::new(&program.exe).strip_prefix(prefix) else {
@@ -341,7 +340,7 @@ pub(crate) fn split_args(line: &str) -> Vec<String> {
     args
 }
 
-pub(crate) fn prefix_exes(prefix: &PathBuf) -> Vec<String> {
+pub(crate) fn prefix_exes(prefix: &Path) -> Vec<String> {
     let mut found = Vec::new();
     let mut seen: Vec<PathBuf> = Vec::new();
     for root in [prefix.join("drive_c"), prefix.join("pfx").join("drive_c")] {

@@ -1,12 +1,36 @@
+mod download;
 mod library;
+mod monitor;
 mod proton;
+mod recipe;
 mod wine;
 
+use clap::Parser;
 use qtbridge::{QApp, include_bytes_qml, qobject};
+use url::Url;
 
-use library::Library;
+use library::{Library, STARTUP_FILE};
 
 use std::env;
+use std::path::{PathBuf, absolute};
+use std::process::{Command, exit};
+
+#[derive(Parser)]
+#[command(name = "winapps", ignore_errors = true)]
+struct Cli {
+    #[arg(long, value_name = "ID")]
+    launch: Option<String>,
+    #[arg(long)]
+    monitor: bool,
+    #[arg(long, value_name = "PROCESS")]
+    include: Vec<String>,
+    #[arg(long, value_name = "PROCESS")]
+    exclude: Vec<String>,
+    #[arg(value_name = "FILE")]
+    file: Option<PathBuf>,
+    #[arg(last = true)]
+    command: Vec<String>,
+}
 
 pub struct LicenseText {
     text: String,
@@ -26,13 +50,25 @@ impl LicenseText {
 }
 
 fn main() {
-    let args: Vec<String> = env::args().collect();
-    if let Some(index) = args.iter().position(|a| a == "--launch") {
-        let Some(id) = args.get(index + 1) else {
-            eprintln!("winapps: --launch needs an app id");
-            std::process::exit(2);
+    let cli = Cli::parse();
+    if cli.monitor {
+        let Some((program, args)) = cli.command.split_first() else {
+            eprintln!("winapps: --monitor needs a command after --");
+            exit(2);
         };
-        std::process::exit(library::launch_headless(id));
+        let mut command = Command::new(program);
+        command.args(args);
+        exit(monitor::run(command, &cli.include, &cli.exclude));
+    }
+    if let Some(id) = cli.launch {
+        exit(library::launch_headless(&id));
+    }
+    if let Some(file) = cli
+        .file
+        .and_then(|file| absolute(file).ok())
+        .and_then(|file| Url::from_file_path(file).ok())
+    {
+        let _ = STARTUP_FILE.set(file.to_string());
     }
 
     // qt.svg is stupid

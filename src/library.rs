@@ -6,20 +6,27 @@ mod icon;
 mod imports;
 mod install;
 mod ops;
-mod paths;
+pub(crate) mod paths;
 mod prefix;
 mod process;
-mod runner;
+mod recipes;
+pub(crate) mod runner;
 
 use qtbridge::qobject;
-use std::sync::Arc;
+use serde::Serialize;
+use serde_json::to_string;
 use std::sync::atomic::{AtomicBool, AtomicI32};
+use std::sync::mpsc::Sender;
+use std::sync::{Arc, OnceLock};
 
-use entry::{Entry, Staged, load_entries};
+use crate::recipe::{Env, Installer};
+use entry::{Entry, Staged, load_entries, write_desktop_entry};
 use paths::{default_prefix_root, read_flag, read_setting, save_setting};
 use runner::installed_build;
 
 pub use runner::launch_headless;
+
+pub(crate) static STARTUP_FILE: OnceLock<String> = OnceLock::new();
 
 macro_rules! qml_object {
     (
@@ -91,6 +98,7 @@ pub struct Library {
     busy: bool,
     preparing: bool,
     progress: f64,
+    status_before_download: Option<String>,
     proton_build: String,
     umu_log: String,
     proton_verb: String,
@@ -111,19 +119,28 @@ pub struct Library {
     resume_installer: bool,
     running_pgid: Arc<AtomicI32>,
     watching: Arc<AtomicBool>,
+    recipe_prompt: String,
+    installers: Vec<Installer>,
+    prompt_answers: Option<Sender<Option<String>>>,
+    recipe_cancel: Arc<AtomicBool>,
+    startup_file: String,
 }
 
 impl Default for Library {
     fn default() -> Self {
         let entries = load_entries();
+        for entry in entries.iter().filter(|entry| entry.shortcut) {
+            let _ = write_desktop_entry(entry);
+        }
         Self {
-            entries_json: serde_json::to_string(&entries).unwrap_or_else(|_| "[]".to_string()),
+            entries_json: json_list(&entries),
             staged_json: "null".to_string(),
             log: String::new(),
             status: String::new(),
             busy: false,
             preparing: false,
             progress: -1.0,
+            status_before_download: None,
             proton_build: installed_build(),
             umu_log: String::new(),
             proton_verb: "waitforexitandrun".to_string(),
@@ -144,6 +161,11 @@ impl Default for Library {
             resume_installer: false,
             running_pgid: Arc::new(AtomicI32::new(0)),
             watching: Arc::new(AtomicBool::new(false)),
+            recipe_prompt: "null".to_string(),
+            installers: Vec::new(),
+            prompt_answers: None,
+            recipe_cancel: Arc::new(AtomicBool::new(false)),
+            startup_file: STARTUP_FILE.get().cloned().unwrap_or_default(),
         }
     }
 }
@@ -166,6 +188,8 @@ qml_object! {
             "noRuntime" => no_runtime: bool, no_runtime_changed;
             "skipRuntimeUpdate" => skip_runtime_update: bool, skip_runtime_update_changed;
             "noProton" => no_proton: bool, no_proton_changed;
+            "recipePrompt" => recipe_prompt: String, recipe_prompt_changed, set_recipe_prompt;
+            "startupFile" => startup_file: String, startup_file_changed;
         }
         settings {
             "prefixRoot" => prefix_root: String, prefix_root_changed, set_prefix_root, "prefix_root";
@@ -176,11 +200,13 @@ qml_object! {
         }
         slots {
             imports::prepare(file: String);
-            imports::commit_portable(name: String, description: String, categories: String, gameid: String, store: String, shortcut: bool);
-            imports::commit_installer(name: String, root: String, description: String, categories: String, gameid: String, store: String, shortcut: bool);
+            imports::commit_portable(name: String, description: String, categories: String, umu_id: String, store: String, shortcut: bool);
+            imports::commit_installer(name: String, root: String, description: String, categories: String, umu_id: String, store: String, shortcut: bool);
             imports::discard_staged();
             imports::import_prefix(prefix: String, picked: String, group: String, shortcut: bool);
             install::run_installer(id: String);
+            recipes::commit_recipe(index: i32, root: String, shortcut: bool, width: i32, height: i32);
+            recipes::answer_prompt(answer: String, accepted: bool);
             process::cancel();
             ops::launch(id: String);
             ops::winetricks(id: String);
@@ -209,38 +235,39 @@ impl Library {
         self.entries.iter().find(|e| e.id == id)
     }
 
-    fn overrides(&self) -> Vec<(String, String)> {
-        let mut env = Vec::new();
-        if !self.umu_log.is_empty() {
-            env.push(("UMU_LOG".to_string(), self.umu_log.clone()));
-        }
-        if !self.proton_verb.is_empty() {
-            env.push(("PROTON_VERB".to_string(), self.proton_verb.clone()));
-        }
-        if !self.proton_path.is_empty() {
-            env.push(("PROTONPATH".to_string(), self.proton_path.clone()));
-        }
-        if self.no_runtime {
-            env.push(("UMU_NO_RUNTIME".to_string(), "1".to_string()));
-        }
-        if self.skip_runtime_update {
-            env.push(("UMU_RUNTIME_UPDATE".to_string(), "0".to_string()));
-        }
-        if self.no_proton {
-            env.push(("UMU_NO_PROTON".to_string(), "1".to_string()));
-        }
+    fn overrides(&self) -> Env {
+        let mut env = Env::new();
+        let mut set = |key: &str, value: &str, wanted: bool| {
+            if wanted {
+                env.insert(key.to_string(), value.to_string());
+            }
+        };
+        set("UMU_LOG", &self.umu_log, !self.umu_log.is_empty());
+        set(
+            "PROTON_VERB",
+            &self.proton_verb,
+            !self.proton_verb.is_empty(),
+        );
+        set(
+            "PROTONPATH",
+            &self.proton_path,
+            !self.proton_path.is_empty(),
+        );
+        set("UMU_NO_RUNTIME", "1", self.no_runtime);
+        set("UMU_RUNTIME_UPDATE", "0", self.skip_runtime_update);
+        set("UMU_NO_PROTON", "1", self.no_proton);
         env
     }
 
     fn sync_entries(&mut self) {
-        let json = serde_json::to_string(&self.entries).unwrap_or_else(|_| "[]".to_string());
+        let json = json_list(&self.entries);
         self.set_entries_json(json);
     }
 
     fn set_staged(&mut self, staged: Option<Staged>) {
         let json = staged
             .as_ref()
-            .and_then(|s| serde_json::to_string(s).ok())
+            .and_then(|s| to_string(s).ok())
             .unwrap_or_else(|| "null".to_string());
         self.staged = staged;
         self.set_staged_json(json);
@@ -256,4 +283,8 @@ impl Library {
         }
         self.set_log(text);
     }
+}
+
+fn json_list(list: &impl Serialize) -> String {
+    to_string(list).unwrap_or_else(|_| "[]".to_string())
 }

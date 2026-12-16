@@ -1,13 +1,21 @@
 use qtbridge::QmlObject;
-use std::path::PathBuf;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::Arc;
+use std::thread::spawn;
 
-use super::Library;
+use super::database::search;
 use super::entry::{Entry, save_entries, write_desktop_entry};
 use super::icon::extract_icon;
 use super::paths::{app_dir, data_dir, desktop_file, read_flag};
 use super::prefix::{looks_like_a_prefix, prefix_exes};
-use super::runner::{chosen_proton, env_for, host_command, installed_build, launch_target, sync_theme};
+use super::runner::{self, chosen_proton, env_for, installed_build, sync_theme};
+use super::{Library, json_list};
+use crate::proton::{
+    DISPLAY_NAME, download, install_root, install_runtime, installed_tag, latest_release, tools,
+};
+use crate::recipe::Status;
 
 pub(crate) fn launch(library: &mut Library, id: String) {
     let Some(entry) = library.entry(&id).cloned() else {
@@ -18,7 +26,7 @@ pub(crate) fn launch(library: &mut Library, id: String) {
         library.append_log(&format!("{}: no executable picked yet", entry.name));
         return;
     }
-    if chosen_proton().is_none() && crate::proton::installed_tag().is_some() {
+    if chosen_proton().is_none() && installed_tag().is_some() {
         library.run_now(&entry);
         library.prepare_proton(None);
         return;
@@ -35,7 +43,9 @@ pub(crate) fn winetricks(library: &mut Library, id: String) {
     };
     sync_theme(&entry);
     let env = env_for(&entry, &library.overrides());
-    let status = format!("winetricks in {}…", entry.name);
+    let status = Status::Winetricks {
+        name: entry.name.clone(),
+    };
     library.spawn(
         "umu-run".to_string(),
         vec!["winetricks".to_string(), "--gui".to_string()],
@@ -48,7 +58,7 @@ pub(crate) fn open_prefix(library: &mut Library, id: String) {
     let Some(entry) = library.entry(&id).cloned() else {
         return;
     };
-    match host_command("xdg-open").arg(&entry.prefix).spawn() {
+    match Command::new("xdg-open").arg(&entry.prefix).spawn() {
         Ok(_) => library.append_log(&format!("opened {}", entry.prefix)),
         Err(e) => library.append_log(&format!("xdg-open failed: {e}")),
     }
@@ -57,7 +67,7 @@ pub(crate) fn open_prefix(library: &mut Library, id: String) {
 pub(crate) fn set_exe(library: &mut Library, id: String, exe: String) {
     let needs_icon = library.entry(&id).is_some_and(|e| e.icon.is_empty());
     let icon = if needs_icon {
-        extract_icon(&PathBuf::from(&exe), &app_dir(&id)).unwrap_or_default()
+        extract_icon(Path::new(&exe), &app_dir(&id)).unwrap_or_default()
     } else {
         String::new()
     };
@@ -70,7 +80,12 @@ pub(crate) fn set_exe(library: &mut Library, id: String, exe: String) {
     });
 }
 
-pub(crate) fn set_details(library: &mut Library, id: String, description: String, categories: String) {
+pub(crate) fn set_details(
+    library: &mut Library,
+    id: String,
+    description: String,
+    categories: String,
+) {
     library.update_entry(&id, |entry| {
         entry.description = description;
         entry.categories = categories;
@@ -87,7 +102,7 @@ pub(crate) fn set_shortcut(library: &mut Library, id: String, wanted: bool) {
             return;
         }
     } else {
-        let _ = std::fs::remove_file(desktop_file(&id));
+        let _ = fs::remove_file(desktop_file(&id));
     }
     if let Some(stored) = library.entries.iter_mut().find(|e| e.id == id) {
         stored.shortcut = wanted;
@@ -101,8 +116,8 @@ pub(crate) fn uninstall(library: &mut Library, id: String) {
         return;
     };
 
-    let _ = std::fs::remove_file(desktop_file(&id));
-    let _ = std::fs::remove_dir_all(app_dir(&id));
+    let _ = fs::remove_file(desktop_file(&id));
+    let _ = fs::remove_dir_all(app_dir(&id));
 
     let prefix = PathBuf::from(&entry.prefix);
     let sharing: Vec<String> = library
@@ -123,14 +138,14 @@ pub(crate) fn uninstall(library: &mut Library, id: String) {
             prefix.display()
         ));
     } else if looks_like_a_prefix(&prefix) {
-        match std::fs::remove_dir_all(&prefix) {
+        match fs::remove_dir_all(&prefix) {
             Ok(()) => library.append_log(&format!("removed {}", prefix.display())),
             Err(e) => library.append_log(&format!("could not remove {}: {e}", prefix.display())),
         }
         let apps = data_dir().join("apps");
-        if let Some(folder) = std::path::Path::new(&entry.installer).parent() {
+        if let Some(folder) = Path::new(&entry.installer).parent() {
             if folder.parent() == Some(apps.as_path()) {
-                let _ = std::fs::remove_dir_all(folder);
+                let _ = fs::remove_dir_all(folder);
             }
         }
     } else {
@@ -158,28 +173,25 @@ pub(crate) fn candidates(library: &Library, id: String) -> String {
     let Some(entry) = library.entry(&id) else {
         return "[]".to_string();
     };
-    let found = prefix_exes(&PathBuf::from(&entry.prefix));
-    serde_json::to_string(&found).unwrap_or_else(|_| "[]".to_string())
+    json_list(&prefix_exes(Path::new(&entry.prefix)))
 }
 
 pub(crate) fn search_database(_library: &Library, needle: String) -> String {
-    let hits = super::database::search(&needle, 12);
-    serde_json::to_string(&hits).unwrap_or_else(|_| "[]".to_string())
+    json_list(&search(&needle, 12))
 }
 
 pub(crate) fn default_proton(_library: &Library) -> String {
-    super::runner::default_proton()
+    runner::default_proton()
 }
 
 pub(crate) fn proton_tools(_library: &Library) -> String {
-    let tools = crate::proton::tools();
-    serde_json::to_string(&tools).unwrap_or_else(|_| "[]".to_string())
+    json_list(&tools())
 }
 
 pub(crate) fn env_preview(library: &Library) -> String {
     let sample = Entry {
         prefix: "<prefix>".to_string(),
-        gameid: "<gameid>".to_string(),
+        umu_id: "<id>".to_string(),
         ..Default::default()
     };
     let lines: Vec<String> = env_for(&sample, &library.overrides())
@@ -202,10 +214,7 @@ impl Library {
     }
 
     pub(crate) fn run_now(&mut self, entry: &Entry) {
-        let env = env_for(entry, &self.overrides());
-        let mut args = vec![launch_target(entry)];
-        args.extend(entry.args.iter().cloned());
-        self.spawn_detached(args, env, entry.name.clone(), Some(entry.clone()));
+        self.spawn_detached(entry);
     }
 
     pub(crate) fn prepare_proton(&mut self, launch_after: Option<String>) -> bool {
@@ -213,7 +222,7 @@ impl Library {
             return true;
         }
 
-        let installed = crate::proton::installed_tag();
+        let installed = installed_tag();
         let forced = launch_after.is_none() && !self.resume_installer;
         if !forced && chosen_proton().is_some() {
             return false;
@@ -223,48 +232,52 @@ impl Library {
         }
 
         self.set_preparing(true);
-        self.set_status(format!("Checking {}…", crate::proton::DISPLAY_NAME));
+        self.set_status(
+            Status::Checking {
+                name: DISPLAY_NAME.to_string(),
+            }
+            .into(),
+        );
+        let overrides = self.overrides();
         let thread = Arc::new(self.get_thread_handle());
 
-        std::thread::spawn(move || {
-            let release = crate::proton::latest_release();
+        spawn(move || {
+            let report = |status: Status, fraction: f64| {
+                let status = String::from(status);
+                thread.invoke_mut(move |library| {
+                    library.set_status(status);
+                    library.set_progress(fraction);
+                });
+            };
+            let release = latest_release();
             let up_to_date = match (&release, &installed) {
                 (Ok(release), Some(tag)) => &release.tag == tag,
                 _ => installed.is_some(),
             };
 
-            if up_to_date {
+            if !up_to_date {
+                let outcome = release
+                    .and_then(|release| download(&release, &install_root(), &report, &|| false));
+                let message = match outcome {
+                    Ok(path) => format!("compatibility tool ready: {}", path.display()),
+                    Err(e) => format!("could not fetch the compatibility tool: {e:#}"),
+                };
                 thread.invoke_mut(move |library| {
-                    library.set_preparing(false);
-                    library.set_status(String::new());
-                    library.set_progress(-1.0);
-                    library.resume(launch_after);
+                    library.append_log(&message);
+                    library.set_proton_build(installed_build());
                 });
-                return;
             }
 
-            let outcome = release.and_then(|release| {
-                let thread = Arc::clone(&thread);
-                crate::proton::download(&release, move |line, fraction| {
-                    let line = line.to_string();
-                    thread.invoke_mut(move |library| {
-                        library.set_status(line.clone());
-                        library.set_progress(fraction);
-                        library.append_log(&line);
-                    });
-                })
-            });
-
-            let message = match outcome {
-                Ok(path) => format!("compatibility tool ready: {}", path.display()),
-                Err(e) => format!("could not fetch the compatibility tool: {e}"),
-            };
+            if let Err(e) =
+                install_runtime(&env_for(&Entry::default(), &overrides), &report, &|| false)
+            {
+                let message = format!("could not install the Steam runtime: {e:#}");
+                thread.invoke_mut(move |library| library.append_log(&message));
+            }
             thread.invoke_mut(move |library| {
-                library.append_log(&message);
                 library.set_preparing(false);
                 library.set_status(String::new());
                 library.set_progress(-1.0);
-                library.set_proton_build(installed_build());
                 library.resume(launch_after);
             });
         });

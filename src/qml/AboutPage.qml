@@ -6,12 +6,12 @@ FormCard.AboutPage {
     id: page
 
     aboutData: ({
-        displayName: qsTr("WinApps"),
+        displayName: i18n("WinApps"),
         productName: "winapps",
         componentName: Qt.application.name,
-        shortDescription: qsTr("Install and run Windows programs on Linux"),
+        shortDescription: i18n("Install and run Windows programs on Linux"),
         version: Qt.application.version,
-        otherText: qsTr("Runs Windows programs on Linux."),
+        otherText: i18n("Runs Windows programs on Linux."),
         copyrightStatement: "© 2026 Blossom Labs",
         homepage: "https://blossom.computer",
         bugAddress: "https://dev.blossomos.org/blossom/arc-store/winapps/-/boards",

@@ -1,0 +1,427 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: winapps\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: \n"
+"Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
+
+msgid "WinApps"
+msgstr ""
+
+msgid "Install and run Windows programs on Linux"
+msgstr ""
+
+msgid "Runs Windows programs on Linux."
+msgstr ""
+
+msgid "Debugging"
+msgstr ""
+
+msgid "Logging"
+msgstr ""
+
+msgid "How much detail goes into the log. debug also logs what the compatibility tool does."
+msgstr ""
+
+msgid "How the program is started."
+msgstr ""
+
+msgid "Steam runtime"
+msgstr ""
+
+msgid "Leave empty to use the version shown above."
+msgstr ""
+
+msgid "Start programs without the Steam runtime."
+msgstr ""
+
+msgid "Don't look for updates to the Steam runtime when a program starts."
+msgstr ""
+
+msgid "For Linux programs: use the Steam runtime without Windows support."
+msgstr ""
+
+msgid "Settings for the next start"
+msgstr ""
+
+msgid "The values in angle brackets are filled in for each app."
+msgstr ""
+
+msgid "Output"
+msgstr ""
+
+msgid "Clear"
+msgstr ""
+
+msgid "Insert the disc and click Autodetect, or use Browse to pick the disc yourself."
+msgstr ""
+
+msgid "Download from %1 and select the file here"
+msgstr ""
+
+msgid "Please select file '%1'"
+msgstr ""
+
+msgid "Installing"
+msgstr ""
+
+msgid "Import"
+msgstr ""
+
+msgid "Select the folder of the disc"
+msgstr ""
+
+msgid "Allow changes to another folder?"
+msgstr ""
+
+msgid "The installer wants to change files in:\n%1\n\nThis is outside the installation folder:\n%2\n\nDo you want to allow this?"
+msgstr ""
+
+msgid "WinApps - Where should the app be installed?"
+msgstr ""
+
+msgid "Install"
+msgstr ""
+
+msgid "Add to library"
+msgstr ""
+
+msgid "Details"
+msgstr ""
+
+msgid "Name"
+msgstr ""
+
+msgid "Description"
+msgstr ""
+
+msgid "Shown in the application menu"
+msgstr ""
+
+msgid "Category"
+msgstr ""
+
+msgid "Where it lands in the application menu."
+msgstr ""
+
+msgid "Utility"
+msgstr ""
+
+msgid "Graphics"
+msgstr ""
+
+msgid "Office"
+msgstr ""
+
+msgid "Audio and video"
+msgstr ""
+
+msgid "Development"
+msgstr ""
+
+msgid "Network"
+msgstr ""
+
+msgid "System"
+msgstr ""
+
+msgid "Known as"
+msgstr ""
+
+msgid "Leave empty if it is not a known title"
+msgstr ""
+
+msgid "Version"
+msgstr ""
+
+msgid "Type"
+msgstr ""
+
+msgid "Detected as an installer"
+msgstr ""
+
+msgid "Detected as a standalone program"
+msgstr ""
+
+msgid "Installer"
+msgstr ""
+
+msgid "Standalone program"
+msgstr ""
+
+msgid "Install to"
+msgstr ""
+
+msgid "Create a menu entry"
+msgstr ""
+
+msgid "Adds it to the application menu once it is ready."
+msgstr ""
+
+msgid "Progress"
+msgstr ""
+
+msgid "Working..."
+msgstr ""
+
+msgid "Close"
+msgstr ""
+
+msgid "Cancel"
+msgstr ""
+
+msgid "Continue"
+msgstr ""
+
+msgid "Autodetect"
+msgstr ""
+
+msgid "Browse..."
+msgstr ""
+
+msgid "Select File"
+msgstr ""
+
+msgid "Show less"
+msgstr ""
+
+msgid "Show more"
+msgstr ""
+
+msgid "Library"
+msgstr ""
+
+msgid "WinApps - Pick a Windows program or installer"
+msgstr ""
+
+msgid "Windows programs and installers (*.exe *.msi)"
+msgstr ""
+
+msgid "Programs (*.exe)"
+msgstr ""
+
+msgid "Installer packages (*.msi)"
+msgstr ""
+
+msgid "All files (*)"
+msgstr ""
+
+msgid "No apps yet"
+msgstr ""
+
+msgid "Import a Windows program to run it, or an installer to set it up first."
+msgstr ""
+
+msgid "%1 program"
+msgid_plural "%1 programs"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "No program picked yet"
+msgstr ""
+
+msgid "Play"
+msgstr ""
+
+msgid "Pick program..."
+msgstr ""
+
+msgid "Run installer again"
+msgstr ""
+
+msgid "Remove menu entry"
+msgstr ""
+
+msgid "Create menu entry"
+msgstr ""
+
+msgid "Install Windows components..."
+msgstr ""
+
+msgid "Open installation folder"
+msgstr ""
+
+msgid "Remove..."
+msgstr ""
+
+msgid "Uninstall..."
+msgstr ""
+
+msgid "Remove %1?"
+msgstr ""
+
+msgid "Uninstall %1?"
+msgstr ""
+
+msgid "This removes it from the library and deletes its menu entry. The installation folder stays because these apps still use it: %1\n\n%2"
+msgstr ""
+
+msgid "This removes it from the library and deletes its menu entry. The installation folder was imported and stays where it is.\n\n%1"
+msgstr ""
+
+msgid "This deletes the program, its installation folder and its menu entry. Saved files and settings in that folder are deleted too.\n\n%1"
+msgstr ""
+
+msgid "Remove"
+msgstr ""
+
+msgid "Uninstall"
+msgstr ""
+
+msgid "Pick the program to start"
+msgstr ""
+
+msgid "No programs found yet. Run the installer first."
+msgstr ""
+
+msgid "Checking %1..."
+msgstr ""
+
+msgid "Installing %1..."
+msgstr ""
+
+msgid "Windows components for %1..."
+msgstr ""
+
+msgid "Downloading %1"
+msgstr ""
+
+msgid "downloading %1%"
+msgstr ""
+
+msgid "preparing the download"
+msgstr ""
+
+msgid "checking the download"
+msgstr ""
+
+msgid "unpacking %1%"
+msgstr ""
+
+msgid "%1 is ready"
+msgstr ""
+
+msgid "Preparing the installation folder"
+msgstr ""
+
+msgid "Unpacking %1"
+msgstr ""
+
+msgid "WinApps - Select script"
+msgstr ""
+
+msgid "Script file (*.yml *.yaml *.json)"
+msgstr ""
+
+msgid "Updating the compatibility tool"
+msgstr ""
+
+msgid "Checking for updates..."
+msgstr ""
+
+msgid "The app starts as soon as this is done."
+msgstr ""
+
+msgid "Install from a script file"
+msgstr ""
+
+msgid "Installs a program with a script file from this computer"
+msgstr ""
+
+msgid "Settings"
+msgstr ""
+
+msgid "About Arc WinApps"
+msgstr ""
+
+msgid "%1 (newest release)"
+msgstr ""
+
+msgid "WinApps - Where should new apps be installed?"
+msgstr ""
+
+msgid "WinApps - Pick the folder with the installed programs"
+msgstr ""
+
+msgid "Import programs"
+msgstr ""
+
+msgid "No installed Windows programs were found in this folder. Pick the folder that contains drive_c."
+msgstr ""
+
+msgid "Every program in this folder is already in the library."
+msgstr ""
+
+msgid "No programs were found in the Start menu of this folder."
+msgstr ""
+
+msgid "Group name"
+msgstr ""
+
+msgid "Programs from this folder share one card in the library."
+msgstr ""
+
+msgid "Create menu entries"
+msgstr ""
+
+msgid "Adds them to the application menu."
+msgstr ""
+
+msgid "Compatibility"
+msgstr ""
+
+msgid "Compatibility tool"
+msgstr ""
+
+msgid "What runs Windows programs. Applies the next time a program starts."
+msgstr ""
+
+msgid "Proton-Wineland version"
+msgstr ""
+
+msgid "Not downloaded yet"
+msgstr ""
+
+msgid "Keep it up to date"
+msgstr ""
+
+msgid "Checks for a newer Proton-Wineland before an app starts and installs it first."
+msgstr ""
+
+msgid "Run on Wayland"
+msgstr ""
+
+msgid "Turn it off if a program looks wrong or does not start."
+msgstr ""
+
+msgid "Match the desktop theme"
+msgstr ""
+
+msgid "Gives Windows programs the light or dark colours and the accent colour of the desktop."
+msgstr ""
+
+msgid "Check now"
+msgstr ""
+
+msgid "Downloads the newest Proton-Wineland right away."
+msgstr ""
+
+msgid "Storage"
+msgstr ""
+
+msgid "Default install location"
+msgstr ""
+
+msgid "Each app can take up several GB. New installs suggest this folder, and you can still change it per app."
+msgstr ""
+
+msgid "Import installed programs..."
+msgstr ""
+
+msgid "Adds programs that are already installed in another folder. A suite like Office shows up as Word, Excel and the rest."
+msgstr ""
+
+msgid "Recommended"
+msgstr ""

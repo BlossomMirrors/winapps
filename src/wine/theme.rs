@@ -1,8 +1,12 @@
 use ini::{Ini, ParseOption};
 use std::path::{Path, PathBuf};
 
+use anyhow::Result;
+use regashii::{Key, KeyName, Value};
+
 use super::msstyles;
-use super::userreg::{self, Values};
+use super::registry::edit_user_reg;
+use crate::library::paths::host_config_home;
 
 pub(crate) type Rgb = (u32, u32, u32);
 
@@ -10,7 +14,7 @@ pub(crate) const WHITE: Rgb = (255, 255, 255);
 pub(crate) const BLACK: Rgb = (0, 0, 0);
 
 pub(crate) fn kdeglobals() -> PathBuf {
-    dirs::config_dir().unwrap_or_default().join("kdeglobals")
+    host_config_home().join("kdeglobals")
 }
 
 fn rgb(value: &str) -> Option<Rgb> {
@@ -136,45 +140,40 @@ pub(crate) fn system_scheme() -> Option<Scheme> {
     })
 }
 
-pub(crate) fn apply(prefix: &Path, scheme: &Scheme) -> Result<(), String> {
-    let light = if scheme.dark {
-        "dword:00000000"
-    } else {
-        "dword:00000001"
-    };
-    let colors: Values = scheme
+pub(crate) fn apply(prefix: &Path, scheme: &Scheme) -> Result<()> {
+    let light = Value::Dword(u32::from(!scheme.dark));
+    let colors = scheme
         .colors
         .iter()
-        .map(|(name, (r, g, b))| (*name, format!("\"{r} {g} {b}\"")))
-        .collect();
-    let style: Values = match msstyles::generate(prefix, scheme) {
+        .map(|(name, (r, g, b))| (*name, Value::Sz(format!("{r} {g} {b}"))));
+    let style = match msstyles::generate(prefix, scheme) {
         Ok(()) => vec![
-            ("DllName", format!("\"{}\"", msstyles::REGISTRY_PATH)),
-            ("ColorName", "\"Blue\"".to_string()),
-            ("SizeName", "\"NormalSize\"".to_string()),
-            ("ThemeActive", "\"1\"".to_string()),
+            ("DllName", msstyles::REGISTRY_PATH),
+            ("ColorName", "Blue"),
+            ("SizeName", "NormalSize"),
+            ("ThemeActive", "1"),
         ],
-        Err(_) => vec![(
-            "ThemeActive",
-            if scheme.dark { "\"0\"" } else { "\"1\"" }.to_string(),
-        )],
+        Err(_) => vec![("ThemeActive", if scheme.dark { "0" } else { "1" })],
     };
+    let style = style
+        .into_iter()
+        .map(|(name, value)| (name, Value::Sz(value.to_string())));
 
-    userreg::set(
-        prefix,
-        &[
-            (
-                "Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
-                vec![
-                    ("AppsUseLightTheme", light.to_string()),
-                    ("SystemUsesLightTheme", light.to_string()),
-                ],
-            ),
-            (
-                "Software\\Microsoft\\Windows\\CurrentVersion\\ThemeManager",
-                style,
-            ),
-            ("Control Panel\\Colors", colors),
-        ],
-    )
+    edit_user_reg(prefix, |registry| {
+        registry.insert(
+            KeyName::new(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"),
+            Key::new().with_many([
+                ("AppsUseLightTheme", light.clone()),
+                ("SystemUsesLightTheme", light),
+            ]),
+        );
+        registry.insert(
+            KeyName::new(r"Software\Microsoft\Windows\CurrentVersion\ThemeManager"),
+            Key::new().with_many(style),
+        );
+        registry.insert(
+            KeyName::new(r"Control Panel\Colors"),
+            Key::new().with_many(colors),
+        );
+    })
 }

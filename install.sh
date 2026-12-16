@@ -2,18 +2,14 @@
 set -e
 
 SRC_DIR=$(pwd)
+APP_ID=org.blossomos.winapps
 
 if [ "$1" = "remove" ]; then
     echo "Use ./uninstall.sh to remove Arc WinApps"
     exit 1
 fi
 
-echo " *** Unlocking rpm-ostree so the changes persist after restart *** "
-sudo rpm-ostree usroverlay | true || true
-
-sudo dnf install -y umu-launcher kf6-kirigami kf6-kirigami-addons
-
-# build in a toolbox so compilers and devel packages never touch the system image
+# build in a toolbox so the build tools never touch the system image
 TOOLBOX=winapps-build
 FEDORA=$(. /etc/os-release && echo "$VERSION_ID")
 
@@ -23,33 +19,37 @@ if ! toolbox list --containers | grep -qw "$TOOLBOX"; then
 fi
 
 echo " *** Installing build dependencies in the toolbox *** "
-toolbox run -c "$TOOLBOX" sudo dnf install -y cargo rust rpm-build gcc-c++ \
-    qt6-qtbase-devel qt6-qtbase-private-devel qt6-qtdeclarative-devel
+toolbox run -c "$TOOLBOX" true
+podman exec -u root "$TOOLBOX" dnf install -y flatpak-builder
+
+flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 
 echo " *** Building *** "
 # the shared home puts distrobox shims like ld in the path so keep only the toolbox system tools
 toolbox run -c "$TOOLBOX" env PATH=/usr/local/bin:/usr/bin bash -c 'cd "$1" && ./release.sh' _ "$SRC_DIR"
 
-RPM=$(ls -1t "$SRC_DIR"/release/winapps-*.rpm 2>/dev/null | head -1)
-if [ -z "$RPM" ]; then
-    echo "no RPM produced by release.sh, see build output above for the error"
+BUNDLE="$SRC_DIR/release/winapps-$(cat VERSION).flatpak"
+if [ ! -f "$BUNDLE" ]; then
+    echo "no bundle produced by release.sh, see build output above for the error"
     exit 1
 fi
 
-echo " *** Installing $(basename "$RPM") *** "
-if rpm -q winapps >/dev/null 2>&1; then
-    if [ "$(rpm -q --qf '%{VERSION}-%{RELEASE}' winapps)" = "$(rpm -qp --qf '%{VERSION}-%{RELEASE}' "$RPM")" ]; then
-        sudo dnf reinstall -y "$RPM"
-    else
-        sudo rpm -Uvh --replacefiles "$RPM"
-    fi
-else
-    sudo dnf install -y "$RPM"
-fi
+echo " *** Installing $(basename "$BUNDLE") *** "
+flatpak install --user -y --noninteractive --reinstall "$BUNDLE"
 
-if [ -f ~/.local/share/applications/org.blossomos.winapps.desktop ]; then
+echo " *** Installing the 32-bit libraries and graphics drivers Windows programs need *** "
+flatpak install --user -y --noninteractive --or-update flathub \
+    org.freedesktop.Platform.Compat.i386//25.08 \
+    org.freedesktop.Platform.GL32.default//25.08
+for driver in $(flatpak --gl-drivers); do
+    case "$driver" in
+        nvidia-*) flatpak install --user -y --noninteractive --or-update flathub "org.freedesktop.Platform.GL32.$driver//1.4" ;;
+    esac
+done
+
+if [ -f ~/.local/share/applications/$APP_ID.desktop ]; then
     echo " *** Removing stale user copy of the desktop entry *** "
-    rm -f ~/.local/share/applications/org.blossomos.winapps.desktop
+    rm -f ~/.local/share/applications/$APP_ID.desktop
 fi
 
 echo " *** Refreshing desktop and icon caches *** "
@@ -64,7 +64,7 @@ for type in \
     application/x-dosexec \
     application/x-msi
 do
-    xdg-mime default org.blossomos.winapps.desktop "$type"
+    xdg-mime default $APP_ID.desktop "$type"
     printf '  %-52s -> %s\n' "$type" "$(xdg-mime query default "$type")"
 done
 

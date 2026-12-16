@@ -8,16 +8,16 @@ import org.kde.kirigamiaddons.formcard as FormCard
 FormCard.FormCardPage {
     id: page
 
-    title: qsTr("Debugging")
+    title: i18n("Debugging")
 
     FormCard.FormHeader {
-        title: qsTr("Logging")
+        title: i18n("Logging")
     }
 
     FormCard.FormCard {
         FormCard.FormComboBoxDelegate {
             text: "UMU_LOG"
-            description: qsTr("umu's own log level. debug also turns on PROTON_LOG.")
+            description: i18n("How much detail goes into the log. debug also logs what the compatibility tool does.")
             model: ["", "1", "debug", "warn"]
             currentIndex: model.indexOf(Library.umuLog)
             onCurrentValueChanged: Library.umuLog = currentValue
@@ -27,7 +27,7 @@ FormCard.FormCardPage {
 
         FormCard.FormComboBoxDelegate {
             text: "PROTON_VERB"
-            description: qsTr("How Proton launches the executable.")
+            description: i18n("How the program is started.")
             model: ["waitforexitandrun", "run", "runinprefix", "getcompatpath", "getnativepath"]
             currentIndex: model.indexOf(Library.protonVerb)
             onCurrentValueChanged: Library.protonVerb = currentValue
@@ -35,14 +35,14 @@ FormCard.FormCardPage {
     }
 
     FormCard.FormHeader {
-        title: qsTr("Runtime")
+        title: i18n("Steam runtime")
     }
 
     FormCard.FormCard {
         FormCard.FormTextFieldDelegate {
             label: "PROTONPATH"
             placeholderText: Library.defaultProton()
-            description: qsTr("Leave empty to use the detected build shown above.")
+            description: i18n("Leave empty to use the version shown above.")
             text: Library.protonPath
             onTextChanged: Library.protonPath = text
         }
@@ -51,7 +51,7 @@ FormCard.FormCardPage {
 
         FormCard.FormSwitchDelegate {
             text: "UMU_NO_RUNTIME"
-            description: qsTr("Run outside the Steam Linux Runtime container.")
+            description: i18n("Start programs without the Steam runtime.")
             checked: Library.noRuntime
             onToggled: Library.noRuntime = checked
         }
@@ -60,7 +60,7 @@ FormCard.FormCardPage {
 
         FormCard.FormSwitchDelegate {
             text: "UMU_RUNTIME_UPDATE=0"
-            description: qsTr("Skip the runtime update check on launch.")
+            description: i18n("Don't look for updates to the Steam runtime when a program starts.")
             checked: Library.skipRuntimeUpdate
             onToggled: Library.skipRuntimeUpdate = checked
         }
@@ -69,14 +69,14 @@ FormCard.FormCardPage {
 
         FormCard.FormSwitchDelegate {
             text: "UMU_NO_PROTON"
-            description: qsTr("Use the runtime without Proton, for native binaries.")
+            description: i18n("For Linux programs: use the Steam runtime without Windows support.")
             checked: Library.noProton
             onToggled: Library.noProton = checked
         }
     }
 
     FormCard.FormHeader {
-        title: qsTr("Environment for the next run")
+        title: i18n("Settings for the next start")
     }
 
     FormCard.FormCard {
@@ -84,17 +84,17 @@ FormCard.FormCardPage {
             Layout.fillWidth: true
             textItem.wrapMode: Text.WordWrap
             text: Library.envPreview()
-            description: qsTr("WINEPREFIX and GAMEID are filled in per app.")
+            description: i18n("The values in angle brackets are filled in for each app.")
         }
     }
 
     FormCard.FormHeader {
-        title: qsTr("Output")
+        title: i18n("Output")
 
         actions: [
             Kirigami.Action {
                 icon.name: "edit-clear-all-symbolic"
-                text: qsTr("Clear")
+                text: i18n("Clear")
                 onTriggered: Library.clearLog()
             }
         ]

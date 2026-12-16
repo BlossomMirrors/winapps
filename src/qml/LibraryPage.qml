@@ -9,7 +9,7 @@ import org.kde.kirigamiaddons.formcard as FormCard
 Kirigami.ScrollablePage {
     id: page
 
-    title: qsTr("Library")
+    title: i18n("Library")
 
     readonly property var entries: Library.entriesJson.length > 0
         ? JSON.parse(Library.entriesJson)
@@ -42,7 +42,7 @@ Kirigami.ScrollablePage {
     actions: [
         Kirigami.Action {
             icon.name: "list-add-symbolic"
-            text: qsTr("Import")
+            text: i18n("Import")
             enabled: !Library.busy
             onTriggered: importDialog.open()
         }
@@ -62,11 +62,19 @@ Kirigami.ScrollablePage {
             Controls.Label {
                 Layout.fillWidth: true
                 elide: Text.ElideRight
-                text: Library.status.length > 0 ? Library.status : qsTr("Working…")
+                text: Library.status.length > 0 ? statusText(Library.status) : i18n("Working...")
+            }
+
+            Controls.ProgressBar {
+                visible: Library.progress >= 0
+                Layout.preferredWidth: Kirigami.Units.gridUnit * 10
+                from: 0
+                to: 1
+                value: Library.progress
             }
 
             Controls.Button {
-                text: qsTr("Cancel")
+                text: i18n("Cancel")
                 icon.name: "dialog-cancel"
                 onClicked: Library.cancel()
             }
@@ -75,12 +83,12 @@ Kirigami.ScrollablePage {
 
     FileDialog {
         id: importDialog
-        title: qsTr("WinApps - Pick a Windows program or installer")
+        title: i18n("WinApps - Pick a Windows program or installer")
         nameFilters: [
-            qsTr("Windows programs and installers (*.exe *.msi)"),
-            qsTr("Programs (*.exe)"),
-            qsTr("Installer packages (*.msi)"),
-            qsTr("All files (*)")
+            i18n("Windows programs and installers (*.exe *.msi)"),
+            i18n("Programs (*.exe)"),
+            i18n("Installer packages (*.msi)"),
+            i18n("All files (*)")
         ]
         onAccepted: {
             Library.prepare(selectedFile.toString())
@@ -95,12 +103,12 @@ Kirigami.ScrollablePage {
         width: parent.width - Kirigami.Units.gridUnit * 4
         visible: page.entries.length === 0
         icon.name: "application-x-ms-dos-executable"
-        text: qsTr("No apps yet")
-        explanation: qsTr("Import a Windows program to run it, or an installer to set it up first.")
+        text: i18n("No apps yet")
+        explanation: i18n("Import a Windows program to run it, or an installer to set it up first.")
 
         helpfulAction: Kirigami.Action {
             icon.name: "list-add-symbolic"
-            text: qsTr("Import")
+            text: i18n("Import")
             onTriggered: importDialog.open()
         }
     }
@@ -166,7 +174,7 @@ Kirigami.ScrollablePage {
                                 elide: Text.ElideRight
                                 color: Kirigami.Theme.disabledTextColor
                                 font: Kirigami.Theme.smallFont
-                                text: qsTr("%1 programs").arg(card.modelData.apps.length)
+                                text: i18np("%1 program", "%1 programs", card.modelData.apps.length)
                             }
                         }
 
@@ -222,12 +230,12 @@ Kirigami.ScrollablePage {
                                         font: Kirigami.Theme.smallFont
                                         text: modelData.exe.length > 0
                                             ? modelData.exe
-                                            : qsTr("No executable picked yet")
+                                            : i18n("No program picked yet")
                                     }
                                 }
 
                                 Controls.Button {
-                                    text: qsTr("Play")
+                                    text: i18n("Play")
                                     icon.name: "media-playback-start-symbolic"
                                     enabled: !Library.busy && modelData.exe.length > 0
                                     onClicked: Library.launch(modelData.id)
@@ -241,7 +249,7 @@ Kirigami.ScrollablePage {
                                         id: appMenu
 
                                         Controls.MenuItem {
-                                            text: qsTr("Pick executable…")
+                                            text: i18n("Pick program...")
                                             onTriggered: {
                                                 exePicker.appId = modelData.id
                                                 exePicker.options = JSON.parse(Library.candidates(modelData.id))
@@ -249,31 +257,31 @@ Kirigami.ScrollablePage {
                                             }
                                         }
                                         Controls.MenuItem {
-                                            text: qsTr("Run installer again")
+                                            text: i18n("Run installer again")
                                             enabled: !Library.busy && modelData.kind === "installer"
                                             onTriggered: Library.runInstaller(modelData.id)
                                         }
                                         Controls.MenuItem {
                                             text: modelData.shortcut
-                                                ? qsTr("Remove desktop entry")
-                                                : qsTr("Create desktop entry")
+                                                ? i18n("Remove menu entry")
+                                                : i18n("Create menu entry")
                                             onTriggered: Library.setShortcut(modelData.id, !modelData.shortcut)
                                         }
                                         Controls.MenuSeparator { }
                                         Controls.MenuItem {
-                                            text: qsTr("Run winetricks")
+                                            text: i18n("Install Windows components...")
                                             enabled: !Library.busy
                                             onTriggered: Library.winetricks(modelData.id)
                                         }
                                         Controls.MenuItem {
-                                            text: qsTr("Open prefix")
+                                            text: i18n("Open installation folder")
                                             onTriggered: Library.openPrefix(modelData.id)
                                         }
                                         Controls.MenuSeparator { }
                                         Controls.MenuItem {
                                             text: modelData.kind === "imported"
-                                                ? qsTr("Remove…")
-                                                : qsTr("Uninstall…")
+                                                ? i18n("Remove...")
+                                                : i18n("Uninstall...")
                                             icon.name: "edit-delete-symbolic"
                                             onTriggered: {
                                                 uninstallPrompt.appId = modelData.id
@@ -307,17 +315,17 @@ Kirigami.ScrollablePage {
         readonly property bool keepsPrefix: sharing.length > 0 || appKind === "imported"
 
         title: keepsPrefix
-            ? qsTr("Remove %1?").arg(appName)
-            : qsTr("Uninstall %1?").arg(appName)
+            ? i18n("Remove %1?", appName)
+            : i18n("Uninstall %1?", appName)
         subtitle: sharing.length > 0
-            ? qsTr("This removes it from the library and deletes its desktop entry. The Windows prefix stays because these apps still use it: %1\n\n%2").arg(sharing.join(", ")).arg(appPrefix)
+            ? i18n("This removes it from the library and deletes its menu entry. The installation folder stays because these apps still use it: %1\n\n%2", sharing.join(", "), appPrefix)
             : appKind === "imported"
-                ? qsTr("This removes it from the library and deletes its desktop entry. The Windows prefix was imported and stays where it is.\n\n%1").arg(appPrefix)
-                : qsTr("This deletes the program, its Windows prefix and its desktop entry. Saved games and settings inside the prefix go with it.\n\n%1").arg(appPrefix)
+                ? i18n("This removes it from the library and deletes its menu entry. The installation folder was imported and stays where it is.\n\n%1", appPrefix)
+                : i18n("This deletes the program, its installation folder and its menu entry. Saved files and settings in that folder are deleted too.\n\n%1", appPrefix)
         standardButtons: Kirigami.Dialog.Cancel
 
         footerLeadingComponent: Controls.Button {
-            text: uninstallPrompt.keepsPrefix ? qsTr("Remove") : qsTr("Uninstall")
+            text: uninstallPrompt.keepsPrefix ? i18n("Remove") : i18n("Uninstall")
             icon.name: "edit-delete-symbolic"
             icon.color: Kirigami.Theme.negativeTextColor
             palette.buttonText: Kirigami.Theme.negativeTextColor
@@ -334,7 +342,7 @@ Kirigami.ScrollablePage {
         property string appId: ""
         property var options: []
 
-        title: qsTr("Pick the executable to launch")
+        title: i18n("Pick the program to start")
         standardButtons: Kirigami.Dialog.Cancel
         preferredWidth: Kirigami.Units.gridUnit * 30
 
@@ -346,7 +354,7 @@ Kirigami.ScrollablePage {
                 Layout.margins: Kirigami.Units.largeSpacing
                 visible: exePicker.options.length === 0
                 wrapMode: Text.WordWrap
-                text: qsTr("Nothing found in the prefix. Run the installer first.")
+                text: i18n("No programs found yet. Run the installer first.")
             }
 
             Repeater {

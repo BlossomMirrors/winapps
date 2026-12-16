@@ -1,11 +1,13 @@
 use std::path::Path;
 
+use anyhow::{Error, Result};
+use fs_err as fs;
+use pelite::PeFile;
 use pelite::resources::{Entry, Name};
 
 use super::theme::{BLACK, Rgb, Scheme, WHITE, mix};
 
-pub(crate) const REGISTRY_PATH: &str =
-    "C:\\\\windows\\\\resources\\\\themes\\\\winapps\\\\winapps.msstyles";
+pub(crate) const REGISTRY_PATH: &str = r"C:\windows\resources\themes\winapps\winapps.msstyles";
 
 const THEMES: &str = "drive_c/windows/resources/themes";
 
@@ -48,39 +50,36 @@ const SYSMETRICS: &[(&str, &str)] = &[
     ("MenuBar", "MenuBar"),
 ];
 
-pub(crate) fn generate(prefix: &Path, scheme: &Scheme) -> Result<(), String> {
+pub(crate) fn generate(prefix: &Path, scheme: &Scheme) -> Result<()> {
     let themes = prefix.join(THEMES);
     let source = themes.join("light").join("light.msstyles");
     let dir = themes.join("winapps");
     let target = dir.join("winapps.msstyles");
     let stamp_path = dir.join("winapps.stamp");
 
-    let meta = std::fs::metadata(&source).map_err(|e| format!("{}: {e}", source.display()))?;
+    let meta = fs::metadata(&source)?;
     let stamp = format!(
         "{:?} {} {:?} {scheme:?}",
-        std::fs::canonicalize(&source).unwrap_or_default(),
+        fs::canonicalize(&source).unwrap_or_default(),
         meta.len(),
         meta.modified().ok(),
     );
-    if target.is_file() && std::fs::read_to_string(&stamp_path).is_ok_and(|s| s == stamp) {
+    if target.is_file() && fs::read_to_string(&stamp_path).is_ok_and(|s| s == stamp) {
         return Ok(());
     }
 
-    let mut bytes = std::fs::read(&source).map_err(|e| format!("{}: {e}", source.display()))?;
+    let mut bytes = fs::read(&source)?;
     for (offset, data) in patches(&bytes, scheme)? {
         bytes[offset..offset + data.len()].copy_from_slice(&data);
     }
-    std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    std::fs::write(&target, bytes).map_err(|e| format!("{}: {e}", target.display()))?;
-    std::fs::write(&stamp_path, stamp).map_err(|e| format!("{}: {e}", stamp_path.display()))
+    fs::create_dir_all(&dir)?;
+    fs::write(&target, bytes)?;
+    Ok(fs::write(&stamp_path, stamp)?)
 }
 
-fn patches(bytes: &[u8], scheme: &Scheme) -> Result<Vec<(usize, Vec<u8>)>, String> {
-    let pe = pelite::PeFile::from_bytes(bytes).map_err(|e| e.to_string())?;
-    let root = pe
-        .resources()
-        .and_then(|r| r.root())
-        .map_err(|e| e.to_string())?;
+fn patches(bytes: &[u8], scheme: &Scheme) -> Result<Vec<(usize, Vec<u8>)>> {
+    let pe = PeFile::from_bytes(bytes).map_err(Error::msg)?;
+    let root = pe.resources().and_then(|r| r.root()).map_err(Error::msg)?;
     let mut out = Vec::new();
     for kind in root.entries() {
         let Ok(name) = kind.name() else { continue };

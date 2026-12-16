@@ -1,59 +1,55 @@
+use nix::sys::signal::{Signal, killpg};
+use nix::unistd::Pid;
 use qtbridge::{QThreadHandle, QmlObject};
-use std::io::{BufRead, BufReader, Read};
+use shell_words::{join, quote};
+use std::env::current_exe;
+use std::io::{BufRead, BufReader, Read, Result as IoResult};
+use std::mem::take;
 use std::os::unix::process::CommandExt;
-use std::process::{Child, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicI32, Ordering};
+use std::thread;
 
 use super::Library;
 use super::entry::Entry;
-use super::runner::{host_command, sandboxed, sync_theme};
+use super::runner::launcher;
+use crate::recipe::{Env, Run, Status};
 
 pub(crate) fn cancel(library: &mut Library) {
+    library.cancel_recipe();
     let pgid = library.running_pgid.load(Ordering::SeqCst);
     if pgid <= 0 {
         return;
     }
     library.append_log("cancelled");
-    unsafe {
-        libc::kill(-pgid, libc::SIGTERM);
-    }
+    let _ = killpg(Pid::from_raw(pgid), Signal::SIGTERM);
 }
 
 impl Library {
-    pub(crate) fn spawn(
-        &mut self,
-        program: String,
-        args: Vec<String>,
-        env: Vec<(String, String)>,
-        status: String,
-    ) {
+    pub(crate) fn spawn(&mut self, program: String, args: Vec<String>, env: Env, status: Status) {
         if self.busy {
             self.append_log("busy: another run is still in progress");
             return;
         }
         self.set_busy(true);
-        self.set_status(status);
+        self.set_status(status.into());
         self.append_log(&command_line(&program, &args, &env));
 
         let thread = Arc::new(self.get_thread_handle());
         let pgid = Arc::clone(&self.running_pgid);
-        std::thread::spawn(move || {
-            let mut child = match start(&program, &args, &env) {
-                Ok(child) => child,
-                Err(e) => {
-                    let msg = format!("failed to start {program}: {e}");
-                    thread.invoke_mut(move |library| {
-                        library.append_log(&msg);
-                        library.set_busy(false);
-                        library.set_status(String::new());
-                    });
-                    return;
-                }
+        thread::spawn(move || {
+            let run = Run {
+                program: program.clone(),
+                args,
+                env,
+                ..Default::default()
             };
-            pgid.store(child.id() as i32, Ordering::SeqCst);
-            let code = wait_logging(&mut child, &thread);
-            pgid.store(0, Ordering::SeqCst);
+            let code = run_monitored(run, &pgid, &thread).unwrap_or_else(|e| {
+                let message = format!("failed to start {program}: {e}");
+                thread.invoke_mut(move |library| library.append_log(&message));
+                -1
+            });
             thread.invoke_mut(move |library| {
                 library.append_log(&format!("exit {code}"));
                 library.set_busy(false);
@@ -63,26 +59,34 @@ impl Library {
         });
     }
 
-    /// launch an already-installed program without holding the shared "busy"
-    pub(crate) fn spawn_detached(
-        &mut self,
-        args: Vec<String>,
-        env: Vec<(String, String)>,
-        label: String,
-        theme_for: Option<Entry>,
-    ) {
-        self.append_log(&command_line("umu-run", &args, &env));
-
+    pub(crate) fn spawn_detached(&mut self, entry: &Entry) {
+        let argv = launcher(&entry.id);
+        let overrides = self.overrides();
+        self.append_log(&command_line(&argv[0], &argv[1..], &overrides));
+        let label = entry.name.clone();
         let thread = Arc::new(self.get_thread_handle());
-        std::thread::spawn(move || {
-            if let Some(entry) = &theme_for {
-                sync_theme(entry);
+        thread::spawn(move || {
+            let mut command = Command::new(&argv[0]);
+            if argv[0] == "flatpak-spawn" {
+                command.args(
+                    overrides
+                        .iter()
+                        .map(|(key, value)| format!("--env={key}={value}")),
+                );
+            } else {
+                command.envs(&overrides);
             }
-            let mut child = match start("umu-run", &args, &env) {
+            let started = command
+                .args(&argv[1..])
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn();
+            let mut child = match started {
                 Ok(child) => child,
                 Err(e) => {
-                    let msg = format!("failed to start {label}: {e}");
-                    thread.invoke_mut(move |library| library.append_log(&msg));
+                    let message = format!("failed to start {label}: {e}");
+                    thread.invoke_mut(move |library| library.append_log(&message));
                     return;
                 }
             };
@@ -94,29 +98,43 @@ impl Library {
     }
 }
 
-fn command_line(program: &str, args: &[String], env: &[(String, String)]) -> String {
+pub(crate) fn command_line(program: &str, args: &[String], env: &Env) -> String {
     let words: Vec<String> = env
         .iter()
-        .map(|(k, v)| format!("{k}={}", shell_words::quote(v)))
-        .chain([shell_words::join([program].into_iter().chain(args.iter().map(String::as_str)))])
+        .map(|(k, v)| format!("{k}={}", quote(v)))
+        .chain([join(
+            [program].into_iter().chain(args.iter().map(String::as_str)),
+        )])
         .collect();
     format!("$ {}", words.join(" "))
 }
 
-fn start(program: &str, args: &[String], env: &[(String, String)]) -> std::io::Result<Child> {
-    let mut cmd = host_command(program);
-    if sandboxed() {
-        for (key, value) in env {
-            cmd.arg(format!("--env={key}={value}"));
-        }
-    } else {
-        cmd.envs(env.iter().map(|(k, v)| (k.as_str(), v.as_str())));
-    }
-    cmd.process_group(0)
-        .args(args)
+pub(crate) fn run_monitored(
+    run: Run,
+    pgid: &AtomicI32,
+    thread: &Arc<QThreadHandle<Library>>,
+) -> IoResult<i32> {
+    let mut command = Command::new(current_exe()?);
+    command
+        .arg("--monitor")
+        .args(run.include.iter().map(|name| format!("--include={name}")))
+        .args(run.exclude.iter().map(|name| format!("--exclude={name}")))
+        .arg("--")
+        .arg(&run.program)
+        .args(&run.args)
+        .envs(&run.env)
+        .process_group(0)
+        .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
+        .stderr(Stdio::piped());
+    if let Some(cwd) = &run.cwd {
+        command.current_dir(cwd);
+    }
+    let mut child = command.spawn()?;
+    pgid.store(child.id() as i32, Ordering::SeqCst);
+    let code = wait_logging(&mut child, thread);
+    pgid.store(0, Ordering::SeqCst);
+    Ok(code)
 }
 
 fn wait_logging(child: &mut Child, thread: &Arc<QThreadHandle<Library>>) -> i32 {
@@ -129,11 +147,94 @@ fn wait_logging(child: &mut Child, thread: &Arc<QThreadHandle<Library>>) -> i32 
     }
     for pipe in pipes {
         let thread = Arc::clone(thread);
-        std::thread::spawn(move || {
-            for line in BufReader::new(pipe).lines().map_while(Result::ok) {
-                thread.invoke_mut(move |library| library.append_log(&line));
+        thread::spawn(move || {
+            let mut reader = BufReader::new(pipe);
+            let mut line = Vec::new();
+            let mut previous = 0;
+            while let Ok(buffer) = reader.fill_buf()
+                && !buffer.is_empty()
+            {
+                let length = buffer.len();
+                for &byte in buffer {
+                    match byte {
+                        b'\n' if previous == b'\r' => {}
+                        b'\r' if line.is_empty() => {}
+                        b'\n' | b'\r' => {
+                            let text = String::from_utf8_lossy(&take(&mut line)).into_owned();
+                            thread.invoke_mut(move |library| library.append_output(&text));
+                        }
+                        _ => line.push(byte),
+                    }
+                    previous = byte;
+                }
+                reader.consume(length);
+            }
+            if !line.is_empty() {
+                let text = String::from_utf8_lossy(&line).into_owned();
+                thread.invoke_mut(move |library| library.append_output(&text));
             }
         });
     }
-    child.wait().ok().and_then(|s| s.code()).unwrap_or(-1)
+    let code = child.wait().ok().and_then(|s| s.code()).unwrap_or(-1);
+    thread.invoke_mut(|library| library.end_download());
+    code
+}
+
+fn curl_progress(line: &str) -> Option<f64> {
+    let fields: Vec<&str> = line.split_whitespace().collect();
+    let numeric = |field: &&str| {
+        field
+            .trim_end_matches(['k', 'M', 'G', 'T', 'P'])
+            .parse::<f64>()
+            .is_ok()
+    };
+    let timed = |field: &&str| field.contains(':');
+    let meter = match fields.len() {
+        9 => fields.iter().all(numeric),
+        12 => {
+            fields[..8].iter().all(numeric)
+                && fields[8..11].iter().all(timed)
+                && numeric(&fields[11])
+        }
+        _ => false,
+    };
+    let percent: u8 = fields.first()?.parse().ok()?;
+    if !meter || percent > 100 {
+        return None;
+    }
+    Some(if fields[1] == "0" {
+        -1.0
+    } else {
+        f64::from(percent) / 100.0
+    })
+}
+
+impl Library {
+    fn append_output(&mut self, line: &str) {
+        let trimmed = line.trim_start();
+        if trimmed.starts_with("% Total") || trimmed.starts_with("Dload") {
+            return;
+        }
+        if let Some(fraction) = curl_progress(line) {
+            self.set_progress(fraction);
+            return;
+        }
+        self.end_download();
+        if let Some((url, _)) = line
+            .strip_prefix("Downloading ")
+            .and_then(|rest| rest.split_once(" to "))
+        {
+            self.status_before_download = Some(self.status.clone());
+            let name = url.rsplit('/').next().unwrap_or(url).to_string();
+            self.set_status(Status::Downloading { name }.into());
+        }
+        self.append_log(line);
+    }
+
+    fn end_download(&mut self) {
+        if let Some(status) = self.status_before_download.take() {
+            self.set_status(status);
+            self.set_progress(-1.0);
+        }
+    }
 }

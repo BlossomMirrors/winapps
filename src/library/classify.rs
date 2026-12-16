@@ -1,6 +1,12 @@
-use std::path::PathBuf;
+use inno::Inno;
+use msi::{Select, Value, open};
+use nsis::NsisInstaller;
+use nsis::addressmap::PeOverlay;
+use nsis::header::scan_for_first_header;
+use pelite::{FileMap, PeFile};
+use std::path::Path;
 
-pub(crate) fn is_msi(path: &PathBuf) -> bool {
+pub(crate) fn is_msi(path: &Path) -> bool {
     path.extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("msi"))
 }
@@ -12,13 +18,13 @@ pub(crate) fn mentions_setup(text: &str) -> bool {
 }
 
 fn is_nsis_installer(bytes: &[u8]) -> bool {
-    nsis::addressmap::PeOverlay::from_bytes(bytes)
-        .and_then(|pe| nsis::header::scan_for_first_header(pe.overlay()))
+    PeOverlay::from_bytes(bytes)
+        .and_then(|pe| scan_for_first_header(pe.overlay()))
         .is_ok_and(|(_, header)| !header.is_uninstaller())
 }
 
-fn setup_info(path: &PathBuf, bytes: &[u8]) -> (Option<String>, Option<String>) {
-    let (name, comments) = match inno::Inno::open(path) {
+fn setup_info(path: &Path, bytes: &[u8]) -> (Option<String>, Option<String>) {
+    let (name, comments) = match Inno::open(path) {
         Ok(setup) => (
             setup.header().app_name().map(str::to_string),
             setup.header().app_comments().map(str::to_string),
@@ -33,7 +39,7 @@ fn setup_info(path: &PathBuf, bytes: &[u8]) -> (Option<String>, Option<String>) 
 }
 
 fn nsis_app_name(bytes: &[u8]) -> Option<String> {
-    let setup = nsis::NsisInstaller::from_bytes(bytes).ok()?;
+    let setup = NsisInstaller::from_bytes(bytes).ok()?;
     let tables: Vec<_> = setup.lang_tables().filter_map(Result::ok).collect();
     let table = tables
         .iter()
@@ -44,7 +50,7 @@ fn nsis_app_name(bytes: &[u8]) -> Option<String> {
 
 fn version_strings(bytes: &[u8]) -> Vec<(String, String)> {
     let mut strings: Vec<(String, String)> = Vec::new();
-    let Some(info) = pelite::PeFile::from_bytes(bytes)
+    let Some(info) = PeFile::from_bytes(bytes)
         .ok()
         .and_then(|pe| pe.resources().ok()?.version_info().ok())
     else {
@@ -61,16 +67,16 @@ fn version_strings(bytes: &[u8]) -> Vec<(String, String)> {
     strings
 }
 
-pub(crate) fn looks_like_installer(path: &PathBuf) -> bool {
-    if is_msi(path) || inno::Inno::open(path).is_ok() {
+pub(crate) fn looks_like_installer(path: &Path) -> bool {
+    if is_msi(path) || Inno::open(path).is_ok() {
         return true;
     }
 
-    if let Ok(map) = pelite::FileMap::open(path) {
+    if let Ok(map) = FileMap::open(path) {
         if is_nsis_installer(map.as_ref()) {
             return true;
         }
-        if let Ok(pe) = pelite::PeFile::from_bytes(map.as_ref())
+        if let Ok(pe) = PeFile::from_bytes(map.as_ref())
             && let Some(manifest) = pe.resources().ok().and_then(|r| r.manifest().ok())
             && manifest.contains("requireAdministrator")
         {
@@ -93,14 +99,14 @@ pub(crate) fn looks_like_installer(path: &PathBuf) -> bool {
     mentions_setup(&name)
 }
 
-pub(crate) fn describe(path: &PathBuf) -> (Option<String>, Option<String>) {
+pub(crate) fn describe(path: &Path) -> (Option<String>, Option<String>) {
     if is_msi(path) {
         let name = msi_property(path, "ProductName");
         let description = msi_property(path, "ARPCOMMENTS")
             .filter(|text| distinct(text, name.as_deref().unwrap_or_default()));
         return (name, description);
     }
-    let Ok(map) = pelite::FileMap::open(path) else {
+    let Ok(map) = FileMap::open(path) else {
         return (None, None);
     };
     let (setup_name, setup_comments) = setup_info(path, map.as_ref());
@@ -127,7 +133,7 @@ pub(crate) fn describe(path: &PathBuf) -> (Option<String>, Option<String>) {
     (name, description)
 }
 
-pub(crate) fn description_for(path: &PathBuf, name: &str) -> Option<String> {
+pub(crate) fn description_for(path: &Path, name: &str) -> Option<String> {
     let (own_name, description) = describe(path);
     let own_name = own_name.filter(|own| !own.to_lowercase().contains(&name.to_lowercase()));
     description
@@ -140,14 +146,14 @@ pub(crate) fn distinct(text: &str, name: &str) -> bool {
     !text.trim().is_empty() && !name.to_lowercase().contains(&text.trim().to_lowercase())
 }
 
-fn msi_property(path: &PathBuf, wanted: &str) -> Option<String> {
-    let mut package = msi::open(path).ok()?;
+fn msi_property(path: &Path, wanted: &str) -> Option<String> {
+    let mut package = open(path).ok()?;
     if !package.has_table("Property") {
         return None;
     }
-    let rows = package.select_rows(msi::Select::table("Property")).ok()?;
+    let rows = package.select_rows(Select::table("Property")).ok()?;
     for row in rows {
-        let (msi::Value::Str(key), msi::Value::Str(value)) = (&row[0], &row[1]) else {
+        let (Value::Str(key), Value::Str(value)) = (&row[0], &row[1]) else {
             continue;
         };
         if key == wanted && !value.trim().is_empty() {

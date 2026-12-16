@@ -1,17 +1,19 @@
+use csv::ReaderBuilder;
+use serde::Serialize;
 use std::path::PathBuf;
 
-#[derive(serde::Serialize, Clone, Default)]
+use crate::proton::installed;
+
+#[derive(Serialize, Clone, Default)]
 pub(crate) struct Match {
     pub(crate) title: String,
     pub(crate) store: String,
-    pub(crate) gameid: String,
+    pub(crate) umu_id: String,
     pub(crate) acronym: String,
 }
 
 pub(crate) fn database_file() -> Option<PathBuf> {
-    let path = crate::proton::installed()?
-        .join("protonfixes")
-        .join("umu-database.csv");
+    let path = installed()?.join("protonfixes").join("umu-database.csv");
     path.is_file().then_some(path)
 }
 
@@ -26,7 +28,7 @@ pub(crate) fn entries() -> Vec<Match> {
     let Some(path) = database_file() else {
         return Vec::new();
     };
-    let Ok(mut reader) = csv::ReaderBuilder::new().flexible(true).from_path(path) else {
+    let Ok(mut reader) = ReaderBuilder::new().flexible(true).from_path(path) else {
         return Vec::new();
     };
 
@@ -34,14 +36,14 @@ pub(crate) fn entries() -> Vec<Match> {
         .records()
         .flatten()
         .filter_map(|row| {
-            let gameid = row.get(3)?.trim();
-            if gameid.is_empty() {
+            let umu_id = row.get(3)?.trim();
+            if umu_id.is_empty() {
                 return None;
             }
             Some(Match {
                 title: row.get(0)?.trim().to_string(),
                 store: row.get(1)?.trim().to_string(),
-                gameid: gameid.to_string(),
+                umu_id: umu_id.to_string(),
                 acronym: row.get(4).unwrap_or_default().trim().to_string(),
             })
         })

@@ -1,0 +1,428 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: winapps\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: en\n"
+"Language-Team: English\n"
+"Plural-Forms: nplurals=2; plural=n != 1;\n"
+
+msgid "WinApps"
+msgstr "WinApps"
+
+msgid "Install and run Windows programs on Linux"
+msgstr "Install and run Windows programs on Linux"
+
+msgid "Runs Windows programs on Linux."
+msgstr "Runs Windows programs on Linux."
+
+msgid "Debugging"
+msgstr "Debugging"
+
+msgid "Logging"
+msgstr "Logging"
+
+msgid "How much detail goes into the log. debug also logs what the compatibility tool does."
+msgstr "How much detail goes into the log. debug also logs what the compatibility tool does."
+
+msgid "How the program is started."
+msgstr "How the program is started."
+
+msgid "Steam runtime"
+msgstr "Steam runtime"
+
+msgid "Leave empty to use the version shown above."
+msgstr "Leave empty to use the version shown above."
+
+msgid "Start programs without the Steam runtime."
+msgstr "Start programs without the Steam runtime."
+
+msgid "Don't look for updates to the Steam runtime when a program starts."
+msgstr "Don't look for updates to the Steam runtime when a program starts."
+
+msgid "For Linux programs: use the Steam runtime without Windows support."
+msgstr "For Linux programs: use the Steam runtime without Windows support."
+
+msgid "Settings for the next start"
+msgstr "Settings for the next start"
+
+msgid "The values in angle brackets are filled in for each app."
+msgstr "The values in angle brackets are filled in for each app."
+
+msgid "Output"
+msgstr "Output"
+
+msgid "Clear"
+msgstr "Clear"
+
+msgid "Insert the disc and click Autodetect, or use Browse to pick the disc yourself."
+msgstr "Insert the disc and click Autodetect, or use Browse to pick the disc yourself."
+
+msgid "Download from %1 and select the file here"
+msgstr "Download from %1 and select the file here"
+
+msgid "Please select file '%1'"
+msgstr "Please select file '%1'"
+
+msgid "Installing"
+msgstr "Installing"
+
+msgid "Import"
+msgstr "Import"
+
+msgid "Select the folder of the disc"
+msgstr "Select the folder of the disc"
+
+msgid "Allow changes to another folder?"
+msgstr "Allow changes to another folder?"
+
+msgid "The installer wants to change files in:\n%1\n\nThis is outside the installation folder:\n%2\n\nDo you want to allow this?"
+msgstr "The installer wants to change files in:\n%1\n\nThis is outside the installation folder:\n%2\n\nDo you want to allow this?"
+
+msgid "WinApps - Where should the app be installed?"
+msgstr "WinApps - Where should the app be installed?"
+
+msgid "Install"
+msgstr "Install"
+
+msgid "Add to library"
+msgstr "Add to library"
+
+msgid "Details"
+msgstr "Details"
+
+msgid "Name"
+msgstr "Name"
+
+msgid "Description"
+msgstr "Description"
+
+msgid "Shown in the application menu"
+msgstr "Shown in the application menu"
+
+msgid "Category"
+msgstr "Category"
+
+msgid "Where it lands in the application menu."
+msgstr "Where it lands in the application menu."
+
+msgid "Utility"
+msgstr "Utility"
+
+msgid "Graphics"
+msgstr "Graphics"
+
+msgid "Office"
+msgstr "Office"
+
+msgid "Audio and video"
+msgstr "Audio and video"
+
+msgid "Development"
+msgstr "Development"
+
+msgid "Network"
+msgstr "Network"
+
+msgid "System"
+msgstr "System"
+
+msgid "Known as"
+msgstr "Known as"
+
+msgid "Leave empty if it is not a known title"
+msgstr "Leave empty if it is not a known title"
+
+msgid "Version"
+msgstr "Version"
+
+msgid "Type"
+msgstr "Type"
+
+msgid "Detected as an installer"
+msgstr "Detected as an installer"
+
+msgid "Detected as a standalone program"
+msgstr "Detected as a standalone program"
+
+msgid "Installer"
+msgstr "Installer"
+
+msgid "Standalone program"
+msgstr "Standalone program"
+
+msgid "Install to"
+msgstr "Install to"
+
+msgid "Create a menu entry"
+msgstr "Create a menu entry"
+
+msgid "Adds it to the application menu once it is ready."
+msgstr "Adds it to the application menu once it is ready."
+
+msgid "Progress"
+msgstr "Progress"
+
+msgid "Working..."
+msgstr "Working..."
+
+msgid "Close"
+msgstr "Close"
+
+msgid "Cancel"
+msgstr "Cancel"
+
+msgid "Continue"
+msgstr "Continue"
+
+msgid "Autodetect"
+msgstr "Autodetect"
+
+msgid "Browse..."
+msgstr "Browse..."
+
+msgid "Select File"
+msgstr "Select File"
+
+msgid "Show less"
+msgstr "Show less"
+
+msgid "Show more"
+msgstr "Show more"
+
+msgid "Library"
+msgstr "Library"
+
+msgid "WinApps - Pick a Windows program or installer"
+msgstr "WinApps - Pick a Windows program or installer"
+
+msgid "Windows programs and installers (*.exe *.msi)"
+msgstr "Windows programs and installers (*.exe *.msi)"
+
+msgid "Programs (*.exe)"
+msgstr "Programs (*.exe)"
+
+msgid "Installer packages (*.msi)"
+msgstr "Installer packages (*.msi)"
+
+msgid "All files (*)"
+msgstr "All files (*)"
+
+msgid "No apps yet"
+msgstr "No apps yet"
+
+msgid "Import a Windows program to run it, or an installer to set it up first."
+msgstr "Import a Windows program to run it, or an installer to set it up first."
+
+msgid "%1 program"
+msgid_plural "%1 programs"
+msgstr[0] "%1 program"
+msgstr[1] "%1 programs"
+
+msgid "No program picked yet"
+msgstr "No program picked yet"
+
+msgid "Play"
+msgstr "Play"
+
+msgid "Pick program..."
+msgstr "Pick program..."
+
+msgid "Run installer again"
+msgstr "Run installer again"
+
+msgid "Remove menu entry"
+msgstr "Remove menu entry"
+
+msgid "Create menu entry"
+msgstr "Create menu entry"
+
+msgid "Install Windows components..."
+msgstr "Install Windows components..."
+
+msgid "Open installation folder"
+msgstr "Open installation folder"
+
+msgid "Remove..."
+msgstr "Remove..."
+
+msgid "Uninstall..."
+msgstr "Uninstall..."
+
+msgid "Remove %1?"
+msgstr "Remove %1?"
+
+msgid "Uninstall %1?"
+msgstr "Uninstall %1?"
+
+msgid "This removes it from the library and deletes its menu entry. The installation folder stays because these apps still use it: %1\n\n%2"
+msgstr "This removes it from the library and deletes its menu entry. The installation folder stays because these apps still use it: %1\n\n%2"
+
+msgid "This removes it from the library and deletes its menu entry. The installation folder was imported and stays where it is.\n\n%1"
+msgstr "This removes it from the library and deletes its menu entry. The installation folder was imported and stays where it is.\n\n%1"
+
+msgid "This deletes the program, its installation folder and its menu entry. Saved files and settings in that folder are deleted too.\n\n%1"
+msgstr "This deletes the program, its installation folder and its menu entry. Saved files and settings in that folder are deleted too.\n\n%1"
+
+msgid "Remove"
+msgstr "Remove"
+
+msgid "Uninstall"
+msgstr "Uninstall"
+
+msgid "Pick the program to start"
+msgstr "Pick the program to start"
+
+msgid "No programs found yet. Run the installer first."
+msgstr "No programs found yet. Run the installer first."
+
+msgid "Checking %1..."
+msgstr "Checking %1..."
+
+msgid "Installing %1..."
+msgstr "Installing %1..."
+
+msgid "Windows components for %1..."
+msgstr "Windows components for %1..."
+
+msgid "Downloading %1"
+msgstr "Downloading %1"
+
+msgid "downloading %1%"
+msgstr "downloading %1%"
+
+msgid "preparing the download"
+msgstr "preparing the download"
+
+msgid "checking the download"
+msgstr "checking the download"
+
+msgid "unpacking %1%"
+msgstr "unpacking %1%"
+
+msgid "%1 is ready"
+msgstr "%1 is ready"
+
+msgid "Preparing the installation folder"
+msgstr "Preparing the installation folder"
+
+msgid "Unpacking %1"
+msgstr "Unpacking %1"
+
+msgid "WinApps - Select script"
+msgstr "WinApps - Select script"
+
+msgid "Script file (*.yml *.yaml *.json)"
+msgstr "Script file (*.yml *.yaml *.json)"
+
+msgid "Updating the compatibility tool"
+msgstr "Updating the compatibility tool"
+
+msgid "Checking for updates..."
+msgstr "Checking for updates..."
+
+msgid "The app starts as soon as this is done."
+msgstr "The app starts as soon as this is done."
+
+msgid "Install from a script file"
+msgstr "Install from a script file"
+
+msgid "Installs a program with a script file from this computer"
+msgstr "Installs a program with a script file from this computer"
+
+msgid "Settings"
+msgstr "Settings"
+
+msgid "About Arc WinApps"
+msgstr "About Arc WinApps"
+
+msgid "%1 (newest release)"
+msgstr "%1 (newest release)"
+
+msgid "WinApps - Where should new apps be installed?"
+msgstr "WinApps - Where should new apps be installed?"
+
+msgid "WinApps - Pick the folder with the installed programs"
+msgstr "WinApps - Pick the folder with the installed programs"
+
+msgid "Import programs"
+msgstr "Import programs"
+
+msgid "No installed Windows programs were found in this folder. Pick the folder that contains drive_c."
+msgstr "No installed Windows programs were found in this folder. Pick the folder that contains drive_c."
+
+msgid "Every program in this folder is already in the library."
+msgstr "Every program in this folder is already in the library."
+
+msgid "No programs were found in the Start menu of this folder."
+msgstr "No programs were found in the Start menu of this folder."
+
+msgid "Group name"
+msgstr "Group name"
+
+msgid "Programs from this folder share one card in the library."
+msgstr "Programs from this folder share one card in the library."
+
+msgid "Create menu entries"
+msgstr "Create menu entries"
+
+msgid "Adds them to the application menu."
+msgstr "Adds them to the application menu."
+
+msgid "Compatibility"
+msgstr "Compatibility"
+
+msgid "Compatibility tool"
+msgstr "Compatibility tool"
+
+msgid "What runs Windows programs. Applies the next time a program starts."
+msgstr "What runs Windows programs. Applies the next time a program starts."
+
+msgid "Proton-Wineland version"
+msgstr "Proton-Wineland version"
+
+msgid "Not downloaded yet"
+msgstr "Not downloaded yet"
+
+msgid "Keep it up to date"
+msgstr "Keep it up to date"
+
+msgid "Checks for a newer Proton-Wineland before an app starts and installs it first."
+msgstr "Checks for a newer Proton-Wineland before an app starts and installs it first."
+
+msgid "Run on Wayland"
+msgstr "Run on Wayland"
+
+msgid "Turn it off if a program looks wrong or does not start."
+msgstr "Turn it off if a program looks wrong or does not start."
+
+msgid "Match the desktop theme"
+msgstr "Match the desktop theme"
+
+msgid "Gives Windows programs the light or dark colours and the accent colour of the desktop."
+msgstr "Gives Windows programs the light or dark colours and the accent colour of the desktop."
+
+msgid "Check now"
+msgstr "Check now"
+
+msgid "Downloads the newest Proton-Wineland right away."
+msgstr "Downloads the newest Proton-Wineland right away."
+
+msgid "Storage"
+msgstr "Storage"
+
+msgid "Default install location"
+msgstr "Default install location"
+
+msgid "Each app can take up several GB. New installs suggest this folder, and you can still change it per app."
+msgstr "Each app can take up several GB. New installs suggest this folder, and you can still change it per app."
+
+msgid "Import installed programs..."
+msgstr "Import installed programs..."
+
+msgid "Adds programs that are already installed in another folder. A suite like Office shows up as Word, Excel and the rest."
+msgstr "Adds programs that are already installed in another folder. A suite like Office shows up as Word, Excel and the rest."
+
+msgid "Recommended"
+msgstr "Recommended"

@@ -10,20 +10,22 @@ import org.kde.kirigamiaddons.formcard as FormCard
 FormCard.FormCardPage {
     id: page
 
-    title: qsTr("Settings")
+    title: i18n("Settings")
 
-    readonly property var protonTools: JSON.parse(Library.protonTools())
+    readonly property var protonTools: JSON.parse(Library.protonTools()).map(tool => Object.assign(tool, {
+        label: tool.newest ? i18n("%1 (newest release)", tool.label) : tool.label
+    }))
 
     FolderDialog {
         id: prefixRootDialog
-        title: qsTr("WinApps - Where should new Windows prefixes live?")
+        title: i18n("WinApps - Where should new apps be installed?")
         currentFolder: "file://" + Library.prefixRoot
         onAccepted: Library.prefixRoot = decodeURIComponent(selectedFolder.toString().replace("file://", ""))
     }
 
     FolderDialog {
         id: importPrefixDialog
-        title: qsTr("WinApps - Pick the Windows prefix to import")
+        title: i18n("WinApps - Pick the folder with the installed programs")
         currentFolder: "file://" + Library.prefixRoot
         onAccepted: programPicker.load(selectedFolder.toString())
     }
@@ -45,14 +47,14 @@ FormCard.FormCardPage {
             open()
         }
 
-        title: qsTr("Import programs")
+        title: i18n("Import programs")
         preferredWidth: Kirigami.Units.gridUnit * 28
         standardButtons: Kirigami.Dialog.Cancel
         onClosed: Library.discardScan()
         customFooterActions: [
             Kirigami.Action {
                 icon.name: "list-add-symbolic"
-                text: qsTr("Add to library")
+                text: i18n("Add to library")
                 enabled: programPicker.pickedCount > 0
                 onTriggered: {
                     const chosen = programPicker.apps.filter((app, index) => programPicker.picked[index])
@@ -72,10 +74,10 @@ FormCard.FormCardPage {
                 visible: programPicker.apps.length === 0
                 wrapMode: Text.WordWrap
                 text: programPicker.scan === null
-                    ? qsTr("This folder is not a Windows prefix. Pick the folder that contains drive_c.")
+                    ? i18n("No installed Windows programs were found in this folder. Pick the folder that contains drive_c.")
                     : programPicker.scan.known > 0
-                        ? qsTr("Every program in the Start Menu of this prefix is already in the library.")
-                        : qsTr("The Start Menu of this prefix has no programs in it.")
+                        ? i18n("Every program in this folder is already in the library.")
+                        : i18n("No programs were found in the Start menu of this folder.")
             }
 
             Repeater {
@@ -109,8 +111,8 @@ FormCard.FormCardPage {
             FormCard.FormTextFieldDelegate {
                 id: groupField
                 visible: programPicker.pickedCount + (programPicker.scan ? programPicker.scan.known : 0) > 1
-                label: qsTr("Group name")
-                description: qsTr("Programs from this prefix share one card in the library.")
+                label: i18n("Group name")
+                description: i18n("Programs from this folder share one card in the library.")
             }
 
             FormCard.FormDelegateSeparator {
@@ -120,22 +122,22 @@ FormCard.FormCardPage {
             FormCard.FormSwitchDelegate {
                 id: desktopEntriesSwitch
                 visible: programPicker.apps.length > 0
-                text: qsTr("Create desktop entries")
-                description: qsTr("Adds them to the application menu.")
+                text: i18n("Create menu entries")
+                description: i18n("Adds them to the application menu.")
                 checked: true
             }
         }
     }
 
     FormCard.FormHeader {
-        title: qsTr("Compatibility")
+        title: i18n("Compatibility")
     }
 
     FormCard.FormCard {
         FormCard.FormComboBoxDelegate {
             id: toolBox
-            text: qsTr("Compatibility tool")
-            description: qsTr("What runs Windows programs. Applies the next time a program starts.")
+            text: i18n("Compatibility tool")
+            description: i18n("What runs Windows programs. Applies the next time a program starts.")
             textRole: "label"
             valueRole: "value"
             model: page.protonTools
@@ -177,17 +179,17 @@ FormCard.FormCardPage {
         FormCard.FormDelegateSeparator { }
 
         FormCard.FormTextDelegate {
-            text: qsTr("Proton-Wineland build")
+            text: i18n("Proton-Wineland version")
             description: Library.protonBuild.length > 0
                 ? Library.protonBuild
-                : qsTr("Not downloaded yet")
+                : i18n("Not downloaded yet")
         }
 
         FormCard.FormDelegateSeparator { }
 
         FormCard.FormSwitchDelegate {
-            text: qsTr("Keep it up to date")
-            description: qsTr("Checks for a newer Proton-Wineland before an app starts and installs it first.")
+            text: i18n("Keep it up to date")
+            description: i18n("Checks for a newer Proton-Wineland before an app starts and installs it first.")
             enabled: Library.protonTool.length === 0
             checked: Library.autoUpdate
             onToggled: Library.autoUpdate = checked
@@ -196,8 +198,8 @@ FormCard.FormCardPage {
         FormCard.FormDelegateSeparator { }
 
         FormCard.FormSwitchDelegate {
-            text: qsTr("Run on Wayland")
-            description: qsTr("Native Wayland output instead of XWayland. Turn it off if a program renders wrong or refuses to start.")
+            text: i18n("Run on Wayland")
+            description: i18n("Turn it off if a program looks wrong or does not start.")
             checked: Library.wayland
             onToggled: Library.wayland = checked
         }
@@ -205,8 +207,8 @@ FormCard.FormCardPage {
         FormCard.FormDelegateSeparator { }
 
         FormCard.FormSwitchDelegate {
-            text: qsTr("Match the desktop theme")
-            description: qsTr("Applies the desktop's light or dark colours and accent colour to Windows programs and Wine's own windows.")
+            text: i18n("Match the desktop theme")
+            description: i18n("Gives Windows programs the light or dark colours and the accent colour of the desktop.")
             checked: Library.followTheme
             onToggled: Library.followTheme = checked
         }
@@ -215,23 +217,23 @@ FormCard.FormCardPage {
 
         FormCard.FormButtonDelegate {
             icon.name: "cloud-download-symbolic"
-            text: qsTr("Check now")
+            text: i18n("Check now")
             description: Library.preparing && Library.status.length > 0
-                ? Library.status
-                : qsTr("Downloads the newest Proton-Wineland right away.")
+                ? statusText(Library.status)
+                : i18n("Downloads the newest Proton-Wineland right away.")
             enabled: !Library.busy && !Library.preparing
             onClicked: Library.ensureProton()
         }
     }
 
     FormCard.FormHeader {
-        title: qsTr("Storage")
+        title: i18n("Storage")
     }
 
     FormCard.FormCard {
         FormCard.FormButtonDelegate {
             icon.name: "folder-symbolic"
-            text: qsTr("Default install location")
+            text: i18n("Default install location")
             description: Library.prefixRoot
             onClicked: prefixRootDialog.open()
         }
@@ -239,15 +241,15 @@ FormCard.FormCardPage {
         FormCard.FormDelegateSeparator { }
 
         FormCard.FormTextDelegate {
-            text: qsTr("Prefixes can grow to several GB each. New installs suggest this folder, and it can still be changed per app.")
+            text: i18n("Each app can take up several GB. New installs suggest this folder, and you can still change it per app.")
         }
 
         FormCard.FormDelegateSeparator { }
 
         FormCard.FormButtonDelegate {
             icon.name: "document-import-symbolic"
-            text: qsTr("Import a prefix…")
-            description: qsTr("Adds the programs from the Start Menu of an existing Windows prefix. A suite like Office shows up as Word, Excel and the rest.")
+            text: i18n("Import installed programs...")
+            description: i18n("Adds programs that are already installed in another folder. A suite like Office shows up as Word, Excel and the rest.")
             onClicked: importPrefixDialog.open()
         }
     }
@@ -266,7 +268,7 @@ FormCard.FormCardPage {
 
         Kirigami.Badge {
             visible: row.item.model.recommended
-            text: qsTr("Recommended")
+            text: i18n("Recommended")
             type: Kirigami.Badge.Type.Positive
         }
     }
