@@ -4,6 +4,8 @@ mod prompts;
 
 use std::env;
 use std::path::{Path, PathBuf};
+use std::thread::sleep;
+use std::time::Duration;
 
 use anyhow::{Context as _, Error, Result, bail};
 use dirs::home_dir;
@@ -98,7 +100,12 @@ pub(crate) fn install(
         Ok(_) => {
             let _ = fs::remove_dir_all(&interpreter.cache);
         }
-        Err(_) => interpreter.revert(),
+        Err(_) => {
+            interpreter.revert();
+            if host.cancelled() {
+                let _ = fs::remove_dir_all(&interpreter.cache);
+            }
+        }
     }
     result
 }
@@ -244,6 +251,7 @@ impl Interpreter<'_> {
         self.check_binaries()?;
         self.check_dependency()?;
         if self.installer.creates_dir() {
+            self.created_target = self.context.target.symlink_metadata().is_err();
             self.target = Some(self.context.target.clone());
         }
         self.prepare_proton()?;
@@ -436,7 +444,12 @@ impl Interpreter<'_> {
         if self.created_target
             && let Some(target) = &self.target
         {
-            let _ = fs::remove_dir_all(target);
+            for _ in 0..20 {
+                if fs::remove_dir_all(target).is_ok() || target.symlink_metadata().is_err() {
+                    break;
+                }
+                sleep(Duration::from_millis(500));
+            }
         }
     }
 

@@ -212,6 +212,7 @@ impl Library {
         let id = unique_id(&details.name, &self.entries);
         let dir = app_dir(&id);
         let prefix = PathBuf::from(prefix_root).join(&id);
+        self.pending_prefix_created = !prefix.exists();
         if let Err(e) = fs::create_dir_all(&dir).and_then(|_| fs::create_dir_all(&prefix)) {
             self.append_log(&format!("could not create {}: {e}", prefix.display()));
             return None;

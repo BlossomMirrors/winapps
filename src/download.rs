@@ -256,7 +256,12 @@ pub(crate) fn fetch(downloads: &[Download], observer: &Observer) -> Result<()> {
         job.wake.notify_all();
         result
     });
-    if result.is_err() {
+    if result.is_err() && (observer.cancelled)() {
+        for download in downloads {
+            let _ = fs::remove_file(partial_path(&download.destination));
+            let _ = fs::remove_file(state_path(&download.destination));
+        }
+    } else if result.is_err() {
         save(&job);
     }
     result

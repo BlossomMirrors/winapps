@@ -202,13 +202,13 @@ pub(crate) fn commit_recipe(
         }
         .into(),
     );
-    library.recipe_cancel.store(false, Ordering::SeqCst);
+    library.cancelled.store(false, Ordering::SeqCst);
     let (sender, receiver) = channel();
     library.prompt_answers = Some(sender);
     let host = GuiHost {
         thread: Arc::new(library.get_thread_handle()),
         answers: Mutex::new(receiver),
-        cancelled: Arc::clone(&library.recipe_cancel),
+        cancelled: Arc::clone(&library.cancelled),
         pgid: Arc::clone(&library.running_pgid),
     };
     thread::spawn(move || {
@@ -249,15 +249,6 @@ fn text_of(map: &Map<String, Value>, key: &str) -> String {
 }
 
 impl Library {
-    pub(crate) fn cancel_recipe(&mut self) {
-        self.recipe_cancel.store(true, Ordering::SeqCst);
-        if self.recipe_prompt != "null"
-            && let Some(sender) = &self.prompt_answers
-        {
-            let _ = sender.send(None);
-        }
-    }
-
     fn finish_recipe(
         &mut self,
         installer: Installer,
@@ -267,11 +258,17 @@ impl Library {
     ) {
         self.prompt_answers = None;
         self.set_recipe_prompt("null".to_string());
+        let cancelled = self.cancelled.swap(false, Ordering::SeqCst);
+        if cancelled {
+            self.installers.clear();
+            self.set_staged(None);
+        }
         self.set_busy(false);
         self.set_status(String::new());
         self.set_progress(-1.0);
         let installed = match result {
             Ok(installed) => installed,
+            Err(_) if cancelled => return,
             Err(message) => {
                 self.append_log(&message);
                 return;

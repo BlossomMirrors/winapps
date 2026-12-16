@@ -3,6 +3,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::thread::spawn;
 
 use super::database::search;
@@ -240,8 +241,10 @@ impl Library {
         );
         let overrides = self.overrides();
         let thread = Arc::new(self.get_thread_handle());
+        let cancel = Arc::clone(&self.cancelled);
 
         spawn(move || {
+            let cancelled = || cancel.load(Ordering::SeqCst);
             let report = |status: Status, fraction: f64| {
                 let status = String::from(status);
                 thread.invoke_mut(move |library| {
@@ -257,28 +260,33 @@ impl Library {
 
             if !up_to_date {
                 let outcome = release
-                    .and_then(|release| download(&release, &install_root(), &report, &|| false));
+                    .and_then(|release| download(&release, &install_root(), &report, &cancelled));
                 let message = match outcome {
-                    Ok(path) => format!("compatibility tool ready: {}", path.display()),
-                    Err(e) => format!("could not fetch the compatibility tool: {e:#}"),
+                    Ok(path) => Some(format!("compatibility tool ready: {}", path.display())),
+                    Err(_) if cancelled() => None,
+                    Err(e) => Some(format!("could not fetch the compatibility tool: {e:#}")),
                 };
                 thread.invoke_mut(move |library| {
-                    library.append_log(&message);
+                    if let Some(message) = message {
+                        library.append_log(&message);
+                    }
                     library.set_proton_build(installed_build());
                 });
             }
 
-            if let Err(e) =
-                install_runtime(&env_for(&Entry::default(), &overrides), &report, &|| false)
+            if !cancelled()
+                && let Err(e) =
+                    install_runtime(&env_for(&Entry::default(), &overrides), &report, &cancelled)
+                && !cancelled()
             {
                 let message = format!("could not install the Steam runtime: {e:#}");
                 thread.invoke_mut(move |library| library.append_log(&message));
             }
             thread.invoke_mut(move |library| {
-                library.set_preparing(false);
                 library.set_status(String::new());
                 library.set_progress(-1.0);
                 library.resume(launch_after);
+                library.set_preparing(false);
             });
         });
 
@@ -289,7 +297,11 @@ impl Library {
         if self.resume_installer {
             self.resume_installer = false;
             if let Some(entry) = self.pending.clone() {
-                self.run_installer_now(entry);
+                if self.cancelled.load(Ordering::SeqCst) {
+                    self.finish_install(-1);
+                } else {
+                    self.run_installer_now(entry);
+                }
                 return;
             }
         }

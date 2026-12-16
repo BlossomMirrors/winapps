@@ -17,7 +17,15 @@ use super::runner::launcher;
 use crate::recipe::{Env, Run, Status};
 
 pub(crate) fn cancel(library: &mut Library) {
-    library.cancel_recipe();
+    if !library.busy && !library.preparing {
+        return;
+    }
+    library.cancelled.store(true, Ordering::SeqCst);
+    if library.recipe_prompt != "null"
+        && let Some(sender) = &library.prompt_answers
+    {
+        let _ = sender.send(None);
+    }
     let pgid = library.running_pgid.load(Ordering::SeqCst);
     if pgid <= 0 {
         return;
@@ -52,9 +60,9 @@ impl Library {
             });
             thread.invoke_mut(move |library| {
                 library.append_log(&format!("exit {code}"));
+                library.finish_install(code);
                 library.set_busy(false);
                 library.set_status(String::new());
-                library.finish_install(code);
             });
         });
     }

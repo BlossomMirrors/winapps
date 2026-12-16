@@ -116,13 +116,14 @@ pub struct Library {
     pending: Option<Entry>,
     pending_before: Vec<String>,
     pending_shortcut: bool,
+    pending_prefix_created: bool,
     resume_installer: bool,
     running_pgid: Arc<AtomicI32>,
     watching: Arc<AtomicBool>,
     recipe_prompt: String,
     installers: Vec<Installer>,
     prompt_answers: Option<Sender<Option<String>>>,
-    recipe_cancel: Arc<AtomicBool>,
+    cancelled: Arc<AtomicBool>,
     startup_file: String,
 }
 
@@ -158,13 +159,14 @@ impl Default for Library {
             pending: None,
             pending_before: Vec::new(),
             pending_shortcut: false,
+            pending_prefix_created: false,
             resume_installer: false,
             running_pgid: Arc::new(AtomicI32::new(0)),
             watching: Arc::new(AtomicBool::new(false)),
             recipe_prompt: "null".to_string(),
             installers: Vec::new(),
             prompt_answers: None,
-            recipe_cancel: Arc::new(AtomicBool::new(false)),
+            cancelled: Arc::new(AtomicBool::new(false)),
             startup_file: STARTUP_FILE.get().cloned().unwrap_or_default(),
         }
     }

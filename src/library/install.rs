@@ -29,11 +29,13 @@ pub(crate) fn run_installer(library: &mut Library, id: String) {
         return;
     };
     library.pending_shortcut = entry.shortcut;
+    library.pending_prefix_created = false;
     library.start_installer(entry);
 }
 
 impl Library {
     pub(crate) fn start_installer(&mut self, entry: Entry) {
+        self.cancelled.store(false, Ordering::SeqCst);
         self.pending = Some(entry.clone());
         if self.prepare_proton_for_install() {
             return;
@@ -114,12 +116,25 @@ impl Library {
         let Some(mut entry) = self.pending.take() else {
             return;
         };
+        let cancelled = self.cancelled.swap(false, Ordering::SeqCst);
+        if cancelled {
+            if self.pending_prefix_created {
+                let _ = fs::remove_dir_all(&entry.prefix);
+            }
+            if self.entry(&entry.id).is_none() {
+                let _ = fs::remove_dir_all(app_dir(&entry.id));
+            }
+            self.set_staged(None);
+        }
         self.set_busy(false);
         self.set_status(String::new());
         self.watching.store(false, Ordering::SeqCst);
         let before = take(&mut self.pending_before);
         let shortcut = self.pending_shortcut;
 
+        if cancelled {
+            return;
+        }
         if code != 0 {
             self.append_log(&format!(
                 "{}: the installer exited with {code}, nothing was added",
